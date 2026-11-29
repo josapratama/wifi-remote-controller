@@ -603,13 +603,13 @@ class AppActivityTracker:
         except Exception as e:
             print(f"[ActivityTracker] Error saving: {e}", flush=True)
 
-    def update_ip_mac_mapping(self, ip: str, mac: str):
+    def update_ip_mac_mapping(self, ip: str, mac: str, hostname: str = ""):
         if ip and mac:
             clean_ip = ip.strip()
             clean_mac = mac.strip().upper()
             self.ip_to_mac[clean_ip] = clean_mac
             if self.interceptor:
-                self.interceptor.register_device(clean_mac, clean_ip)
+                self.interceptor.register_device(clean_mac, clean_ip, hostname)
 
     def resolve_mac_for_ip(self, ip: str) -> str:
         """Resolve MAC for an IP address, with ARP cache lookup fallback."""

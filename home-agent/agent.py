@@ -488,7 +488,7 @@ async def run_agent():
 
                                 # Register IP-MAC in tracker
                                 if ip and ip != "-":
-                                    activity_tracker.update_ip_mac_mapping(ip, mac)
+                                    activity_tracker.update_ip_mac_mapping(ip, mac, hostname)
 
                                 # Synchronize authentic router bandwidth telemetry (Never fake random apps)
                                 rx_kbps = float(d.get("rx_rate", 0.0) or 0.0)

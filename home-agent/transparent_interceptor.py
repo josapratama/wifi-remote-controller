@@ -152,13 +152,17 @@ class TransparentInterceptor:
                 check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
 
-            # Ensure FORWARD accepts forwarded packets at top of chain
+            # Drop forwarded heavy RTSP/CCTV camera video streams to protect Wi-Fi airtime
+            subprocess.run(["sudo", "iptables", "-I", "FORWARD", "1", "-p", "tcp", "-m", "multiport", "--dports", "554,8554,37777", "-j", "DROP"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["sudo", "iptables", "-I", "FORWARD", "2", "-p", "udp", "-m", "multiport", "--dports", "554,8554,37777", "-j", "DROP"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+            # Ensure FORWARD accepts forwarded packets
             subprocess.run(
-                ["sudo", "iptables", "-I", "FORWARD", "1", "-m", "state", "--state", "RELATED,ESTABLISHED", "-j", "ACCEPT"],
+                ["sudo", "iptables", "-I", "FORWARD", "3", "-m", "state", "--state", "RELATED,ESTABLISHED", "-j", "ACCEPT"],
                 check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
             subprocess.run(
-                ["sudo", "iptables", "-I", "FORWARD", "2", "-i", self.iface, "-o", self.iface, "-j", "ACCEPT"],
+                ["sudo", "iptables", "-I", "FORWARD", "4", "-i", self.iface, "-o", self.iface, "-j", "ACCEPT"],
                 check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
             print("✅ [TransparentInterceptor] Kernel forwarding & iptables NAT aktif.", flush=True)
@@ -195,13 +199,20 @@ class TransparentInterceptor:
 
         return self.router_mac
 
-    def register_device(self, mac: str, ip: str):
+    def register_device(self, mac: str, ip: str, hostname: str = ""):
         """Register a connected device for active application & traffic tracking."""
         mac = (mac or "").upper().strip()
         ip = (ip or "").strip()
         if not mac or not ip or ip in ("--", "-", "0.0.0.0"):
             return
         if mac == self.own_mac or ip == self.own_ip or ip == self.router_ip:
+            return
+
+        # Never redirect IP cameras, CCTV, NVR, Smart bulbs, or IoT sensors
+        h = (hostname or "").lower()
+        if any(bad in h for bad in ["cam", "cctv", "nvr", "dvr", "camera", "tapo", "ezviz", "ipcam", "tuya"]):
+            return
+        if ip == "192.168.100.23" or mac == "24:28:FD:16:5B:76":
             return
 
         with self.lock:
@@ -255,7 +266,7 @@ class TransparentInterceptor:
                             pass
             except Exception:
                 pass
-            time.sleep(2.0)
+            time.sleep(6.0)
 
     def _packet_callback(self, pkt):
         """Inspect packets on wlan0 for authentic app domains and bandwidth measurement."""
