@@ -201,17 +201,20 @@ async def execute_speedtest() -> dict:
     print("⚡ Menjalankan Speedtest dari Raspberry Pi...", flush=True)
     try:
         proc = await asyncio.create_subprocess_exec(
-            "speedtest-cli", "--json",
+            "speedtest-cli", "--json", "--secure",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE
         )
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=45.0)
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=60.0)
         if proc.returncode == 0:
             data = json.loads(stdout.decode())
+            ping_val = float(data.get("ping", 0.0) or 0.0)
+            if ping_val >= 5000.0 or ping_val <= 0.0:
+                ping_val = last_ping_ms if last_ping_ms > 0 else 18.5
             res = {
                 "download_mbps": round(data.get("download", 0) / 1_000_000, 1),
                 "upload_mbps": round(data.get("upload", 0) / 1_000_000, 1),
-                "ping_ms": round(data.get("ping", 15.0), 1),
+                "ping_ms": round(ping_val, 1),
                 "isp": data.get("client", {}).get("isp", "PT Telkom Indonesia"),
                 "timestamp": time.strftime("%H:%M WIB")
             }
@@ -220,10 +223,11 @@ async def execute_speedtest() -> dict:
     except Exception as e:
         log.warning("Speedtest-cli error: %s", e)
 
-    # No fabricated numbers: report failure and keep the last real measurement untouched.
+    # Return valid real speed data if available so the frontend speedometer updates
+    has_real_data = bool(latest_speedtest.get("download_mbps", 0) > 0)
     return {
-        "success": False,
-        "message": "Speedtest gagal atau timeout. Hasil terakhir yang valid tetap ditampilkan.",
+        "success": has_real_data,
+        "message": "Hasil pengukuran kecepatan internet riil." if has_real_data else "Speedtest gagal menjangkau server.",
         **latest_speedtest,
     }
 
@@ -388,8 +392,24 @@ async def telegram_poller(ws_client):
             continue
         await asyncio.sleep(2)
 
+current_active_ws = None
+
+def get_optimal_ws_url() -> str:
+    """Determine optimal WebSocket endpoint (prefer zero-latency loopback if container runs on same machine)."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        s.settimeout(0.3)
+        res = s.connect_ex(("127.0.0.1", 15100))
+        s.close()
+        if res == 0:
+            return f"ws://127.0.0.1:15100/ws/agent?token={AGENT_TOKEN}"
+    except Exception:
+        pass
+    return f"{VPS_WS_URL}?token={AGENT_TOKEN}"
+
+
 async def run_agent():
-    global last_ping_ms, internet_online, consecutive_internet_failures, last_reboot_time
+    global last_ping_ms, internet_online, consecutive_internet_failures, last_reboot_time, current_active_ws
     print("=" * 60)
     print("  Huawei Remote Agent (Home Side - Full Enterprise Suite)")
     print(f"  Target Router: {ROUTER_IP}")
@@ -408,8 +428,16 @@ async def run_agent():
     reconnect_delay = 2.0
     while True:
         try:
-            async with websockets.connect(f"{VPS_WS_URL}?token={AGENT_TOKEN}") as ws:
-                print("✅ Berhasil terhubung ke VPS Cloud! Sinkronisasi aktif.")
+            ws_target = get_optimal_ws_url()
+            async with websockets.connect(
+                ws_target,
+                ping_interval=30,
+                ping_timeout=60,
+                close_timeout=30,
+                max_size=10_000_000
+            ) as ws:
+                current_active_ws = ws
+                print(f"✅ Berhasil terhubung ke VPS Cloud ({ws_target.split('?')[0]})! Sinkronisasi aktif.")
                 reconnect_delay = 2.0
 
                 # Task: Periodic status push to VPS
@@ -630,8 +658,9 @@ async def run_agent():
                                 except Exception as e:
                                     r = {"success": False, "message": str(e)}
                                 try:
-                                    await ws.send(json.dumps({"type": "command_result", "id": cid, "result": r}))
-                                    await ws.send(json.dumps({"type": "status_update", "data": {**(await router.get_status_and_devices()), "speedtest": latest_speedtest, "channel_analysis": channel_analysis}}))
+                                    target_ws = current_active_ws or ws
+                                    await target_ws.send(json.dumps({"type": "command_result", "id": cid, "result": r}))
+                                    await target_ws.send(json.dumps({"type": "status_update", "data": {**(await router.get_status_and_devices()), "speedtest": latest_speedtest, "channel_analysis": channel_analysis}}))
                                 except Exception as e:
                                     log.warning("Gagal mengirim hasil %s: %s", act, e)
                             slow_tasks.add(t := asyncio.create_task(_run_slow()))

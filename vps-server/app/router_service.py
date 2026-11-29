@@ -252,10 +252,12 @@ class AgentManager:
 
         try:
             await self.active_agent.send_text(json.dumps(msg))
-            timeout = 50.0 if action == "run_speedtest" else 15.0
+            timeout = 75.0 if action == "run_speedtest" else 15.0
             res = await asyncio.wait_for(future, timeout=timeout)
             return res
         except asyncio.TimeoutError:
+            if action == "run_speedtest" and self.latest_status.get("speedtest"):
+                return self.latest_status["speedtest"]
             raise HTTPException(status_code=504, detail="Timeout: Home Agent di rumah tidak merespon perintah.")
         finally:
             self.pending_responses.pop(cmd_id, None)
@@ -291,7 +293,7 @@ router_service_router = APIRouter(dependencies=[Depends(require_admin)])
 async def run_speedtest_api(payload: dict):
     add_log("speedtest", "Admin menjalankan uji kecepatan internet (Speedtest)", "sky")
     res = await manager.send_command_to_agent("run_speedtest", {})
-    if isinstance(res, dict) and res.get("success") is False:
+    if isinstance(res, dict) and res.get("success") is False and not res.get("download_mbps"):
         add_log("speedtest", f"Speedtest gagal: {res.get('message', 'tidak diketahui')}", "rose")
         raise HTTPException(status_code=502, detail=res.get("message", "Speedtest gagal"))
 

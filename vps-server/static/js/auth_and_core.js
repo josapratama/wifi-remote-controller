@@ -6,6 +6,27 @@
  * ==============================================================================
  */
 
+// Global transparent fetch interceptor to guarantee SSO authentication on all /api/ calls
+const _nativeFetch = window.fetch;
+window.fetch = async function (resource, init = {}) {
+    init = init || {};
+    init.headers = init.headers || {};
+    const token = localStorage.getItem("sso_token") || (typeof currentSsoToken !== "undefined" ? currentSsoToken : "");
+    if (token) {
+        if (init.headers instanceof Headers) {
+            if (!init.headers.has("X-Session-Token")) init.headers.set("X-Session-Token", token);
+            if (!init.headers.has("Authorization")) init.headers.set("Authorization", `Bearer ${token}`);
+        } else if (Array.isArray(init.headers)) {
+            init.headers.push(["X-Session-Token", token]);
+            init.headers.push(["Authorization", `Bearer ${token}`]);
+        } else {
+            if (!init.headers["X-Session-Token"]) init.headers["X-Session-Token"] = token;
+            if (!init.headers["Authorization"]) init.headers["Authorization"] = `Bearer ${token}`;
+        }
+    }
+    return _nativeFetch(resource, init);
+};
+
 // Global State
 let currentPin = sessionStorage.getItem("wifi_pin") || "1234";
 let isPinVerified = sessionStorage.getItem("wifi_pin_verified") === "true";
@@ -147,7 +168,15 @@ function showToast(message, type = "info") {
 // ==============================================================================
 function initWebSocket() {
     const protocol = window.location.protocol === "https:" ? "wss:" : "ws:";
-    const wsUrl = `${protocol}//${window.location.host}/ws/client`;
+    const token = localStorage.getItem("sso_token") || (typeof currentSsoToken !== "undefined" ? currentSsoToken : "");
+    const wsUrl = `${protocol}//${window.location.host}/ws/client${token ? `?token=${encodeURIComponent(token)}` : ""}`;
+
+    if (ws) {
+        try {
+            ws.onclose = null;
+            ws.close();
+        } catch (e) {}
+    }
 
     ws = new WebSocket(wsUrl);
 
@@ -163,7 +192,12 @@ function initWebSocket() {
         }
     };
 
-    ws.onclose = () => {
+    ws.onclose = (ev) => {
+        // If unauthorized, attempt to re-check SSO token before retrying
+        if (ev && ev.code === 4401) {
+            console.warn("WS 4401: Refreshing SSO session...");
+            checkSsoSession().catch(() => {});
+        }
         setTimeout(initWebSocket, 3000);
     };
 }

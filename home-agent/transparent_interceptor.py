@@ -9,7 +9,7 @@ import time
 from typing import Callable, Dict, Optional, Set, Tuple
 
 try:
-    from scapy.all import ARP, DNS, DNSQR, Ether, IP, TCP, UDP, AsyncSniffer, conf, sendp
+    from scapy.all import ARP, DNS, DNSQR, DNSRR, Ether, IP, Raw, TCP, UDP, AsyncSniffer, conf, sendp
     SCAPY_AVAILABLE = True
 except ImportError:
     SCAPY_AVAILABLE = False
@@ -307,15 +307,29 @@ class TransparentInterceptor:
             detected_domain = ""
             data_mb = round(pkt_len / (1024.0 * 1024.0), 4)
 
-            # 1. DNS Query Inspection (UDP 53)
-            if pkt.haslayer(DNS) and pkt.haslayer(DNSQR):
-                qname = pkt[DNSQR].qname.decode(errors="ignore").rstrip(".")
-                if qname and "." in qname and not qname.endswith((".local", ".arpa", ".lan")):
-                    detected_domain = qname.lower()
+            # 1. DNS Query Inspection (UDP/TCP 53) + Learn DNS response IP mapping
+            if pkt.haslayer(DNS):
+                if pkt.haslayer(DNSQR) and pkt[DNSQR].qname:
+                    qname = pkt[DNSQR].qname.decode(errors="ignore").rstrip(".")
+                    if qname and "." in qname and not qname.endswith((".local", ".arpa", ".lan")):
+                        detected_domain = qname.lower()
+                # Reverse DNS Cache: Map resolved IP addresses to the domain name
+                if pkt.haslayer(DNSRR) and hasattr(pkt[DNS], "an") and pkt[DNS].an:
+                    try:
+                        curr_rr = pkt[DNS].an
+                        while curr_rr:
+                            if hasattr(curr_rr, "type") and curr_rr.type == 1 and hasattr(curr_rr, "rdata") and hasattr(curr_rr, "rrname"):
+                                resolved_ip = str(curr_rr.rdata)
+                                resolved_name = curr_rr.rrname.decode(errors="ignore").rstrip(".").lower()
+                                if resolved_name and "." in resolved_name and not resolved_name.endswith((".local", ".arpa", ".lan")):
+                                    self.reverse_dns_cache[resolved_ip] = resolved_name
+                            curr_rr = curr_rr.payload if hasattr(curr_rr, "payload") and isinstance(curr_rr.payload, DNSRR) else None
+                    except Exception:
+                        pass
 
-            # 2. TLS Client Hello SNI Inspection (TCP 443)
-            elif pkt.haslayer(TCP) and (pkt[TCP].dport == 443 or pkt[TCP].sport == 443):
-                payload = bytes(pkt[TCP].payload)
+            # 2. TLS Client Hello SNI Inspection (TCP 443, 853, 8443)
+            elif pkt.haslayer(TCP) and (pkt[TCP].dport in (443, 853, 8443) or pkt[TCP].sport in (443, 853, 8443)):
+                payload = bytes(pkt[Raw].load) if pkt.haslayer(Raw) else bytes(pkt[TCP].payload)
                 if payload:
                     sni = extract_tls_sni(payload)
                     if sni:
@@ -323,24 +337,23 @@ class TransparentInterceptor:
 
             # 3. HTTP Cleartext Host Header (TCP 80)
             elif pkt.haslayer(TCP) and pkt[TCP].dport == 80:
-                payload = bytes(pkt[TCP].payload)
+                payload = bytes(pkt[Raw].load) if pkt.haslayer(Raw) else bytes(pkt[TCP].payload)
                 if payload:
                     host = extract_http_host(payload)
                     if host:
                         detected_domain = host
 
-            # 4. QUIC / Direct Cloud Connection
-            elif pkt.haslayer(UDP) and pkt[UDP].dport == 443:
-                # Check reverse IP cache for remote destination
+            # 4. QUIC / Direct Cloud Connection / Known Destination IP
+            elif pkt.haslayer(UDP) or pkt.haslayer(TCP):
                 remote_ip = ip_dst if is_upload else ip_src
-                if remote_ip not in ("192.168.100.1", "192.168.100.184"):
-                    domain = self.reverse_dns_cache.get(remote_ip)
-                    if domain:
-                        detected_domain = domain
+                if remote_ip not in ("192.168.100.1", "192.168.100.184", "255.255.255.255"):
+                    cached_dom = self.reverse_dns_cache.get(remote_ip)
+                    if cached_dom:
+                        detected_domain = cached_dom
 
             # 5. mDNS (UDP 5353) Smart Home & Media inspection
-            elif pkt.haslayer(UDP) and (pkt[UDP].dport == 5353 or pkt[UDP].sport == 5353):
-                payload_str = bytes(pkt[UDP].payload).decode("latin1", errors="ignore").lower()
+            if not detected_domain and pkt.haslayer(UDP) and (pkt[UDP].dport == 5353 or pkt[UDP].sport == 5353):
+                payload_str = (bytes(pkt[Raw].load) if pkt.haslayer(Raw) else bytes(pkt[UDP].payload)).decode("latin1", errors="ignore").lower()
                 if "spotify" in payload_str:
                     detected_domain = "spotify.connect.local"
                 elif any(k in payload_str for k in ["googlecast", "chromecast"]):
@@ -388,7 +401,7 @@ class TransparentInterceptor:
         try:
             self.sniffer = AsyncSniffer(
                 iface=self.iface,
-                filter="udp port 53 or tcp port 443 or tcp port 80 or udp port 443 or udp port 5353",
+                filter="udp port 53 or tcp port 443 or tcp port 80 or udp port 443 or udp port 5353 or tcp port 853 or tcp port 8443",
                 prn=self._packet_callback,
                 store=False
             )

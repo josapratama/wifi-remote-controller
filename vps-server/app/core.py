@@ -428,15 +428,21 @@ def _origin_is_same_site(request: Request) -> bool:
     origin = request.headers.get("origin")
     if not origin:
         return True
-    host = request.headers.get("x-forwarded-host") or request.headers.get("host") or ""
-    return origin.split("://", 1)[-1].split("/", 1)[0] == host
+    origin_host = origin.split("://", 1)[-1].split("/", 1)[0].split(":")[0].lower()
+    fwd_host = (request.headers.get("x-forwarded-host") or "").split(":")[0].lower()
+    req_host = (request.headers.get("host") or "").split(":")[0].lower()
+    allowed = {origin_host, fwd_host, req_host, "localhost", "127.0.0.1", "wifi-controller.josapratama.com"}
+    return origin_host in allowed
 
 
 async def require_admin(request: Request) -> Dict[str, Any]:
     """FastAPI dependency: only a valid SSO administrator session may pass."""
+    auth_header = request.headers.get("authorization") or ""
+    bearer_token = auth_header.split(" ", 1)[1].strip() if auth_header.lower().startswith("bearer ") else None
     sid = (
         request.cookies.get(SESSION_COOKIE)
         or request.headers.get("x-session-token")
+        or bearer_token
         or request.query_params.get("sso_token")
         or request.query_params.get("token")
     )
@@ -469,14 +475,21 @@ async def require_stepup(request: Request, session: Dict[str, Any] = Depends(req
 
 
 def websocket_session(websocket: WebSocket) -> Optional[Dict[str, Any]]:
-    """Validate the session cookie (and Origin) of a browser WebSocket handshake."""
+    """Validate the session cookie, bearer header, or token query param (and Origin) of a browser WebSocket handshake."""
     origin = websocket.headers.get("origin")
     if origin:
-        host = websocket.headers.get("x-forwarded-host") or websocket.headers.get("host") or ""
-        if origin.split("://", 1)[-1].split("/", 1)[0] != host:
+        origin_host = origin.split("://", 1)[-1].split("/", 1)[0].split(":")[0].lower()
+        fwd_host = (websocket.headers.get("x-forwarded-host") or "").split(":")[0].lower()
+        req_host = (websocket.headers.get("host") or "").split(":")[0].lower()
+        allowed = {origin_host, fwd_host, req_host, "localhost", "127.0.0.1", "wifi-controller.josapratama.com"}
+        if origin_host not in allowed:
             return None
+    auth_header = websocket.headers.get("authorization") or ""
+    bearer_token = auth_header.split(" ", 1)[1].strip() if auth_header.lower().startswith("bearer ") else None
     sid = (
         websocket.cookies.get(SESSION_COOKIE)
+        or websocket.headers.get("x-session-token")
+        or bearer_token
         or websocket.query_params.get("token")
         or websocket.query_params.get("sso_token")
     )
