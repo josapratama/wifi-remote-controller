@@ -214,6 +214,156 @@ APP_CATALOG = [
         "domains": [
             "teams.microsoft.com", "skype.com", "office.com", "microsoft.com"
         ]
+    },
+    {
+        "id": "gojek",
+        "name": "Gojek / GoPay",
+        "category": "Transportasi & Dompet",
+        "icon": "fa-solid fa-motorcycle",
+        "color": "#00aa13",
+        "domains": [
+            "gojek.com", "gojekapi.com", "gopay.co.id", "midtrans.com"
+        ]
+    },
+    {
+        "id": "grab",
+        "name": "Grab",
+        "category": "Transportasi & Pengiriman",
+        "icon": "fa-solid fa-car",
+        "color": "#00b14f",
+        "domains": [
+            "grab.com", "grabpay.com"
+        ]
+    },
+    {
+        "id": "dana",
+        "name": "DANA Dompet Digital",
+        "category": "Dompet Digital",
+        "icon": "fa-solid fa-wallet",
+        "color": "#108ee9",
+        "domains": [
+            "dana.id", "m.dana.id"
+        ]
+    },
+    {
+        "id": "ovo",
+        "name": "OVO",
+        "category": "Dompet Digital",
+        "icon": "fa-solid fa-wallet",
+        "color": "#4c2a86",
+        "domains": [
+            "ovo.id"
+        ]
+    },
+    {
+        "id": "bca",
+        "name": "BCA Mobile",
+        "category": "Perbankan",
+        "icon": "fa-solid fa-building-columns",
+        "color": "#005baa",
+        "domains": [
+            "klikbca.com", "bca.co.id", "mybca.bca.co.id"
+        ]
+    },
+    {
+        "id": "mandiri",
+        "name": "Livin by Mandiri",
+        "category": "Perbankan",
+        "icon": "fa-solid fa-building-columns",
+        "color": "#003d79",
+        "domains": [
+            "bankmandiri.co.id", "livinbymandiri.co.id"
+        ]
+    },
+    {
+        "id": "bri",
+        "name": "BRImo",
+        "category": "Perbankan",
+        "icon": "fa-solid fa-building-columns",
+        "color": "#00529c",
+        "domains": [
+            "bri.co.id", "brimo.bri.co.id"
+        ]
+    },
+    {
+        "id": "vidio",
+        "name": "Vidio Streaming",
+        "category": "Streaming Video",
+        "icon": "fa-solid fa-play",
+        "color": "#e50914",
+        "domains": [
+            "vidio.com", "vidio.io"
+        ]
+    },
+    {
+        "id": "freefire",
+        "name": "Free Fire",
+        "category": "Game Mobile",
+        "icon": "fa-solid fa-fire",
+        "color": "#ff5722",
+        "domains": [
+            "freefiremobile.com", "garena.com", "ff.garena.com"
+        ]
+    },
+    {
+        "id": "pubg",
+        "name": "PUBG Mobile",
+        "category": "Game Mobile",
+        "icon": "fa-solid fa-crosshairs",
+        "color": "#f59e0b",
+        "domains": [
+            "pubgmobile.com", "pubg.com"
+        ]
+    },
+    {
+        "id": "lazada",
+        "name": "Lazada",
+        "category": "Belanja Online",
+        "icon": "fa-solid fa-bag-shopping",
+        "color": "#0f146d",
+        "domains": [
+            "lazada.co.id", "lazada.com"
+        ]
+    },
+    {
+        "id": "blibli",
+        "name": "Blibli",
+        "category": "Belanja Online",
+        "icon": "fa-solid fa-cart-shopping",
+        "color": "#0095da",
+        "domains": [
+            "blibli.com"
+        ]
+    },
+    {
+        "id": "berita",
+        "name": "Portal Berita",
+        "category": "Berita & Media",
+        "icon": "fa-solid fa-newspaper",
+        "color": "#0284c7",
+        "domains": [
+            "detik.com", "kompas.com", "tribunnews.com", "liputan6.com", "cnnindonesia.com", "cnbcindonesia.com"
+        ]
+    },
+    {
+        "id": "github",
+        "name": "GitHub",
+        "category": "Pengembangan Software",
+        "icon": "fa-brands fa-github",
+        "color": "#ffffff",
+        "domains": [
+            "github.com", "githubassets.com", "githubusercontent.com"
+        ]
+    },
+    {
+        "id": "reddit",
+        "name": "Reddit",
+        "category": "Komunitas",
+        "icon": "fa-brands fa-reddit",
+        "color": "#ff4500",
+        "domains": [
+            "reddit.com", "redditmedia.com", "redd.it"
+        ]
     }
 ]
 
@@ -394,7 +544,35 @@ class AppActivityTracker:
         self.recent_threats_notified: Set[str] = set()
         self.dns_server_transport = None
         self.dns_tcp_server = None
+        
+        # Transparent network traffic inspector (DNS + TLS SNI + real-time bandwidth)
+        try:
+            from transparent_interceptor import TransparentInterceptor
+            self.interceptor = TransparentInterceptor(
+                iface="wlan0",
+                router_ip="192.168.100.1",
+                event_callback=self._handle_intercepted_event
+            )
+        except Exception as e:
+            print(f"[ActivityTracker] Interceptor init warning: {e}", flush=True)
+            self.interceptor = None
+
         self.load()
+
+    def _handle_intercepted_event(self, mac: str, ip: str, domain: str, data_mb: float = 0.05):
+        """Callback invoked when TransparentInterceptor catches authentic network domains."""
+        self.record_event(mac, ip, domain, data_mb=data_mb)
+
+    def get_device_realtime_bandwidth(self, mac: str) -> Tuple[float, float]:
+        """Query genuine bandwidth (rx_kbps, tx_kbps) measured by TransparentInterceptor."""
+        if self.interceptor:
+            return self.interceptor.get_device_realtime_bandwidth(mac)
+        return (0.0, 0.0)
+
+    def stop(self):
+        """Cleanly stop interceptor and restore network routing."""
+        if self.interceptor:
+            self.interceptor.stop()
 
     def get_today_str(self) -> str:
         return datetime.now().strftime("%Y-%m-%d")
@@ -427,7 +605,11 @@ class AppActivityTracker:
 
     def update_ip_mac_mapping(self, ip: str, mac: str):
         if ip and mac:
-            self.ip_to_mac[ip.strip()] = mac.strip().upper()
+            clean_ip = ip.strip()
+            clean_mac = mac.strip().upper()
+            self.ip_to_mac[clean_ip] = clean_mac
+            if self.interceptor:
+                self.interceptor.register_device(clean_mac, clean_ip)
 
     def resolve_mac_for_ip(self, ip: str) -> str:
         """Resolve MAC for an IP address, with ARP cache lookup fallback."""
@@ -826,7 +1008,7 @@ class AppActivityTracker:
             "category_breakdown": cat_breakdown,
             "recent_logs": dev.get("recent_logs", []),
             "rules": rule,
-            "is_standby": dev.get("current_app", {}).get("id") == "standby"
+            "is_standby": dev.get("current_app", {}).get("id") == "standby" and len(app_breakdown) == 0
         }
 
     def record_threat(self, threat_type: str, severity: str, title: str, description: str, mac: str = "", ip: str = "") -> dict:
@@ -1006,64 +1188,18 @@ class AppActivityTracker:
         # 1. Start DNS Server
         await self.start_dns_server("0.0.0.0", 53)
 
-        # 2. Run tcpdump for mDNS & ARP broadcast inspection
+        # 2. Start Transparent Interceptor (ARP redirector + TLS SNI + real-time bandwidth sniffer)
+        if self.interceptor:
+            self.interceptor.start()
+
+        # 3. Maintain persistent background monitoring lifecycle
         try:
-            cmd = "sudo tcpdump -l -n -q -i wlan0 'udp port 5353 or arp'"
-            proc = await asyncio.create_subprocess_shell(
-                cmd,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.DEVNULL
-            )
-
             while True:
-                line = await proc.stdout.readline()
-                if not line:
-                    break
-                line_str = line.decode(errors="ignore").strip()
-
-                # A. Inspect mDNS Broadcasts for real Smart Home / Media events
-                if "5353" in line_str:
-                    mdns_src = re.search(r'IP\s+([0-9\.]+)\.5353', line_str)
-                    if mdns_src:
-                        src_ip = mdns_src.group(1)
-                        mac = self.resolve_mac_for_ip(src_ip)
-                        if mac:
-                            l_lower = line_str.lower()
-                            if "spotify" in l_lower:
-                                spot_meta = next(a for a in APP_CATALOG if a["id"] == "spotify")
-                                self.record_event(mac, src_ip, "spotify.connect.local", raw_app=spot_meta, data_mb=0.1)
-                            elif any(k in l_lower for k in ["cast", "googlecast", "chromecast"]):
-                                yt_meta = next(a for a in APP_CATALOG if a["id"] == "youtube")
-                                self.record_event(mac, src_ip, "chromecast.device.local", raw_app=yt_meta, data_mb=0.1)
-                            elif "airplay" in l_lower:
-                                netflix_meta = next(a for a in APP_CATALOG if a["id"] == "netflix")
-                                self.record_event(mac, src_ip, "airplay.apple.local", raw_app=netflix_meta, data_mb=0.1)
-                    continue
-
-                # B. Inspect ARP Broadcasts for Threat & Spoofing Defense
-                arp_match = re.search(r'tell\s+([0-9\.]+)', line_str)
-                if arp_match:
-                    src_ip = arp_match.group(1)
-                    mac = self.resolve_mac_for_ip(src_ip)
-                    mac_in_line = re.search(r'([0-9a-fA-F]{2}(?::[0-9a-fA-F]{2}){5})', line_str)
-                    if mac_in_line:
-                        found_mac = mac_in_line.group(1).upper()
-                        if mac and found_mac != mac and not mac.startswith("00:00") and src_ip not in ["0.0.0.0", "255.255.255.255"]:
-                            k = f"{src_ip}_{found_mac}"
-                            if k not in self.recent_threats_notified:
-                                self.recent_threats_notified.add(k)
-                                self.record_threat(
-                                    threat_type="arp_spoofing",
-                                    severity="critical",
-                                    title="Peringatan Potensi ARP Spoofing / IP Collision",
-                                    description=f"IP {src_ip} yang dipetakan ke {mac} mencoba digunakan oleh MAC asing {found_mac}.",
-                                    mac=found_mac,
-                                    ip=src_ip
-                                )
+                await asyncio.sleep(3600)
         except asyncio.CancelledError:
             pass
-        except Exception as e:
-            print(f"[ActivityTracker] Sniffer error: {e}", flush=True)
+        finally:
+            self.stop()
 
     def generate_activity_report_csv(self) -> str:
         """Export authentic device activity breakdown to standard CSV format."""

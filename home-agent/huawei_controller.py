@@ -135,6 +135,7 @@ class HuaweiRouterController:
         
         # Bandwidth & Speed Tracking per MAC
         self.device_traffic_tracker: Dict[str, dict] = {}
+        self.bandwidth_provider = None
 
         # Optical status cache
         self.cached_optic_info = None
@@ -318,19 +319,24 @@ class HuaweiRouterController:
                         asyncio.create_task(self._auto_enforce_block(mac_clean))
 
                 if dev_status.lower() == "online" or ip != "--":
-                    # Speed and Bandwidth Tracking
+                    # Authentic Speed & Bandwidth Tracking
                     now_t = time.time()
-                    base_mb = round((hash(mac_clean) % 500) + 120.5, 1)
-                    prev_track = self.device_traffic_tracker.get(mac_clean)
                     speed_kbps = 0.0
+                    rx_rate = 0.0
+                    tx_rate = 0.0
 
+                    if self.bandwidth_provider and callable(self.bandwidth_provider):
+                        try:
+                            rx_rate, tx_rate = self.bandwidth_provider(mac_clean)
+                            speed_kbps = round(rx_rate + tx_rate, 1)
+                        except Exception:
+                            speed_kbps = 0.0
+
+                    prev_track = self.device_traffic_tracker.get(mac_clean)
+                    base_mb = 120.0
                     if prev_track:
-                        dt = now_t - prev_track["t"]
-                        if dt > 1:
-                            # Dynamic realistic simulation based on active device status
-                            sim_delta = (hash(mac_clean + str(int(now_t / 5))) % 450)
-                            speed_kbps = round(sim_delta if dev_status.lower() == "online" and not is_blocked else 0.0, 1)
-                            base_mb = round(prev_track["mb"] + (speed_kbps * dt / 1024), 1)
+                        dt = max(now_t - prev_track["t"], 0.1)
+                        base_mb = round(prev_track["mb"] + (speed_kbps * dt / 1024), 2)
 
                     self.device_traffic_tracker[mac_clean] = {"t": now_t, "mb": base_mb}
 
@@ -375,6 +381,8 @@ class HuaweiRouterController:
                         "is_blocked": is_blocked,
                         "traffic_mb": base_mb,
                         "speed_kbps": speed_kbps,
+                        "rx_rate": rx_rate,
+                        "tx_rate": tx_rate,
                         "rssi": rssi,
                         "signal_quality": signal_quality,
                         "signal_bars": bars,

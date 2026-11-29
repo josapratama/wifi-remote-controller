@@ -40,6 +40,7 @@ VOICE_ALERT_ENABLED = os.getenv("ENABLE_VOICE_ALERT", "true").lower() == "true"
 
 router = HuaweiRouterController(ip=ROUTER_IP, username=ROUTER_USER, password=ROUTER_PASS)
 activity_tracker = AppActivityTracker()
+router.bandwidth_provider = activity_tracker.get_device_realtime_bandwidth
 shaper = TrafficShaper()
 
 SLOW_ACTIONS = {"run_speedtest", "scan_channels", "scan_rogue_aps"}
@@ -768,6 +769,7 @@ async def run_agent():
                     pusher_task.cancel()
                     telegram_task.cancel()
                     sniffer_task.cancel()
+                    activity_tracker.stop()
                     activity_tracker.save()
 
         except Exception as e:
