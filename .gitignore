@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+env/
+venv/
+.venv/
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Secrets and Dynamic Data
+vps-server/app/data/*.json
+!vps-server/app/data/secrets.example.json
+vps-server/app/data/*.pem
+!vps-server/app/data/.gitkeep
+home-agent/known_devices.json
+home-agent/own_bssids.json
+*.env.local
+
+# Logs and OS
+*.log
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

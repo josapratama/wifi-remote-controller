@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  wifi-vps-cloud:
+    build: .
+    container_name: wifi-vps-cloud
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8080
+      - DATA_DIR=/app/app/data
+      - AGENT_TOKEN=secret-agent-key-2026
+      - STEPUP_REQUIRED=false
+      - AGENT_OFFLINE_ALERT_MINUTES=5
+      - VAPID_SUBJECT=mailto:josapratama@minihost.local
+    volumes:
+      - ./app/data:/app/app/data

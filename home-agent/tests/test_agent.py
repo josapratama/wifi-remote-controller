@@ -1,0 +1,104 @@
+"""Tests for home-agent helpers. Run: cd home-agent && python -m unittest discover -s tests"""
+import asyncio
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(__file__)))
+os.environ.setdefault("ENABLE_VOICE_ALERT", "false")
+
+import traffic_shaper as ts  # noqa: E402
+
+
+class ShaperCommandTests(unittest.TestCase):
+    def test_class_id_is_stable_and_never_default(self):
+        self.assertEqual(ts.class_id_for_ip("192.168.100.10"), "1:640a")
+        self.assertNotEqual(ts.class_id_for_ip("10.0.255.255"), ts.DEFAULT_CLASS)
+        self.assertEqual(ts.class_id_for_ip("10.0.0.0"), "1:1")
+
+    def test_limit_commands_are_argv_lists(self):
+        cmds = ts.build_limit_commands("eth0", "192.168.100.10", 5)
+        self.assertTrue(all(isinstance(c, list) for c in cmds))
+        self.assertIn("5mbit", cmds[0])
+        self.assertIn("192.168.100.10/32", cmds[1])
+
+    def test_rejects_injection_and_bad_input(self):
+        with self.assertRaises(ValueError):
+            ts.build_limit_commands("eth0; rm -rf /", "192.168.100.10", 5)
+        with self.assertRaises(ValueError):
+            ts.build_limit_commands("eth0", "1.2.3.4; reboot", 5)
+        with self.assertRaises(ValueError):
+            ts.build_limit_commands("eth0", "192.168.100.10", 0)
+
+    def test_disabled_shaper_does_not_run_tc(self):
+        os.environ.pop("QOS_ENABLED", None)
+        res = asyncio.run(ts.TrafficShaper().apply("192.168.100.10", 5))
+        self.assertFalse(res["enforced"])
+
+
+class AgentHelperTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        try:
+            import agent  # noqa: F401
+            cls.agent = agent
+        except Exception as e:  # missing deps (httpx/websockets) on dev machine
+            raise unittest.SkipTest(f"agent import unavailable: {e}")
+
+    def test_valid_mac(self):
+        a = self.agent
+        self.assertTrue(a.valid_mac("AA:BB:CC:DD:EE:FF"))
+        self.assertTrue(a.valid_mac("aa-bb-cc-dd-ee-ff"))
+        self.assertFalse(a.valid_mac("AA:BB:CC:DD:EE"))
+        self.assertFalse(a.valid_mac("AA:BB:CC:DD:EE:FF; reboot"))
+        self.assertFalse(a.valid_mac(None))
+
+    def test_own_bssid_matches_other_bands_of_same_radio(self):
+        a = self.agent
+        a.own_bssids.clear()
+        a.own_bssids.add("AA:BB:CC:DD:EE:01")
+        self.assertTrue(a.is_own_bssid("AA:BB:CC:DD:EE:02"))
+        self.assertFalse(a.is_own_bssid("11:22:33:44:55:66"))
+        a.own_bssids.clear()
+
+    def test_no_fabricated_bandwidth(self):
+        src = open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "agent.py"), encoding="utf-8").read()
+        self.assertNotIn("random.uniform(920", src)
+        self.assertNotIn("28.4", src)
+
+
+class RouterNoFakeDataTests(unittest.TestCase):
+    def test_unreachable_router_returns_empty_not_mock(self):
+        os.environ.pop("ROUTER_AUTO_MOCK", None)
+        try:
+            from huawei_controller import HuaweiRouterController
+        except Exception as e:
+            raise unittest.SkipTest(str(e))
+        r = HuaweiRouterController(ip="203.0.113.1")
+        self.assertFalse(r.auto_mock)
+
+        async def offline():
+            return False
+        r.check_connection = offline
+        res = asyncio.run(r.get_status_and_devices())
+        self.assertEqual(res["devices"], [])
+        self.assertFalse(res["router_reachable"])
+        self.assertNotIn("Simulasi", res["model"])
+
+    def test_lan_port_fallback_is_unknown(self):
+        from huawei_controller import HuaweiRouterController
+        r = HuaweiRouterController(ip="203.0.113.1")
+        r.is_logged_in = True
+        r.session_cookie = ""
+
+        class Boom:
+            async def get(self, *a, **k):
+                raise RuntimeError("down")
+        r.session = Boom()
+        ports = asyncio.run(r.get_lan_port_status())
+        self.assertTrue(all(p["status"] == "Unknown" for p in ports))
+
+
+if __name__ == "__main__":
+    unittest.main()
