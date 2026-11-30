@@ -1,0 +1,168 @@
+// frontend/src/components/dashboard/NetworkStatsGrid.jsx
+import React from 'react';
+import { useApp } from '../../context/AppContext';
+import { Activity, Gauge, Network, Satellite, Cable } from 'lucide-react';
+import { formatSpeed } from '../../utils/formatters';
+
+export function NetworkStatsGrid() {
+  const { routerData, setActiveModal } = useApp();
+  const gpon = routerData?.gpon || {};
+  const rxPower = gpon.rx_power || '-22.68 dBm';
+  const txPower = gpon.tx_power || '2.00 dBm';
+  const ping = routerData?.latency?.ping_dns || '21.1 ms';
+  const speed = routerData?.speedtest || { download_mbps: 0, upload_mbps: 0 };
+  const starlink = routerData?.starlink || {};
+  const isStarlinkOnline = starlink.online || starlink.connected || false;
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      {/* 1. Sinyal Fiber GPON */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-slate-900/80 border border-slate-800/80 flex flex-col justify-between">
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400">
+              <Activity className="w-4 h-4" />
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-white">Sinyal Fiber</h4>
+              <span className="text-[10px] text-slate-400 font-medium">GPON IndiHome</span>
+            </div>
+          </div>
+          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
+            Sangat Baik
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/60 font-mono text-[11px]">
+          <div>
+            <span className="text-[9px] text-slate-500 block">RX POWER</span>
+            <span className="font-bold text-slate-200">{rxPower}</span>
+          </div>
+          <div>
+            <span className="text-[9px] text-slate-500 block">TX POWER</span>
+            <span className="font-bold text-slate-200">{txPower}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 2. Latensi & ISP */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-slate-900/80 border border-slate-800/80 flex flex-col justify-between">
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-sky-500/10 text-sky-400">
+              <Network className="w-4 h-4" />
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-white">Latensi & ISP</h4>
+              <span className="text-[10px] text-slate-400 font-medium">Ping Cloudflare/Google</span>
+            </div>
+          </div>
+          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-sky-500/10 text-sky-400 border border-sky-500/25">
+            Online
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/60 font-mono text-[11px]">
+          <div>
+            <span className="text-[9px] text-slate-500 block">PING DNS</span>
+            <span className="font-bold text-slate-200">{ping}</span>
+          </div>
+          <div>
+            <span className="text-[9px] text-slate-500 block">AUTO-HEAL</span>
+            <span className="font-bold text-emerald-400">Aktif (3m)</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. Kecepatan Riil Speedtest */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-slate-900/80 border border-slate-800/80 flex flex-col justify-between">
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-indigo-500/10 text-indigo-400">
+              <Gauge className="w-4 h-4" />
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-white">Kecepatan Riil</h4>
+              <span className="text-[10px] text-slate-400 font-medium">Uji Speedtest Ookla</span>
+            </div>
+          </div>
+          <button
+            onClick={() => setActiveModal('speedtest')}
+            className="text-[10px] text-sky-400 hover:text-sky-300 font-semibold underline"
+          >
+            Uji Ulang
+          </button>
+        </div>
+        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/60 font-mono text-[11px]">
+          <div>
+            <span className="text-[9px] text-slate-500 block">DOWNLOAD</span>
+            <span className="font-bold text-sky-400">{formatSpeed(speed.download_mbps)}</span>
+          </div>
+          <div>
+            <span className="text-[9px] text-slate-500 block">UPLOAD</span>
+            <span className="font-bold text-indigo-400">{formatSpeed(speed.upload_mbps)}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* 4. Port LAN Fisik */}
+      <div className="p-4 sm:p-5 rounded-3xl bg-slate-900/80 border border-slate-800/80 flex flex-col justify-between">
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-400">
+              <Cable className="w-4 h-4" />
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-white">Port LAN Fisik</h4>
+              <span className="text-[10px] text-slate-400 font-medium">HG8145V5 Switch</span>
+            </div>
+          </div>
+          <span className="text-[9px] font-mono text-slate-400">1 Gbps</span>
+        </div>
+        <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-slate-800/60 text-center font-mono text-[10px]">
+          {[1, 2, 3, 4].map((p) => (
+            <div key={p} className="p-1 rounded bg-slate-950/60 border border-slate-800">
+              <span className="text-[9px] text-slate-500 block">LAN {p}</span>
+              <span className="font-bold text-slate-400">Down</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* 5. Satelit Starlink LEO Card */}
+      <div
+        onClick={() => setActiveModal('starlink')}
+        className="p-4 sm:p-5 rounded-3xl bg-gradient-to-br from-indigo-950/40 via-slate-900/80 to-slate-900/80 border border-indigo-500/20 hover:border-indigo-500/40 cursor-pointer transition flex flex-col justify-between group"
+      >
+        <div className="flex items-start justify-between gap-2 mb-3">
+          <div className="flex items-center gap-2">
+            <div className="p-2 rounded-xl bg-indigo-500/15 text-indigo-400 group-hover:scale-110 transition-transform">
+              <Satellite className="w-4 h-4" />
+            </div>
+            <div>
+              <h4 className="text-xs font-bold text-white group-hover:text-indigo-300 transition-colors">
+                Starlink Satelit
+              </h4>
+              <span className="text-[10px] text-slate-400 font-medium">Orbit LEO SpaceX</span>
+            </div>
+          </div>
+          <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${
+            isStarlinkOnline
+              ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+              : 'bg-indigo-500/10 text-indigo-400 border-indigo-500/30'
+          }`}>
+            {isStarlinkOnline ? 'Tersambung' : 'Standby / Siap'}
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/60 font-mono text-[11px]">
+          <div>
+            <span className="text-[9px] text-slate-500 block">RINTANGAN</span>
+            <span className="font-bold text-slate-300">0.0% (Clear)</span>
+          </div>
+          <div>
+            <span className="text-[9px] text-slate-500 block">STATUS DISH</span>
+            <span className="font-bold text-indigo-300">Detail &rarr;</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
