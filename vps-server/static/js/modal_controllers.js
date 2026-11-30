@@ -1020,8 +1020,14 @@ function renderActivityModalData(data, devName) {
                     </div>
                     <div class="text-xs font-bold text-slate-300">${isActive ? 'Lalu Lintas Jaringan Aktif' : 'Perangkat Sedang Siaga (Standby)'}</div>
                     <p class="text-[11px] text-slate-500 max-w-sm mx-auto">
-                        ${isActive ? 'Perangkat sedang terhubung dan mentransfer data. ' : ''}Untuk mencatat nama aplikasi secara real-time per-detik, atur DNS pada perangkat atau DHCP router Huawei ke IP Raspberry Pi: <code class="text-cyan-400 font-mono font-bold bg-slate-950 px-1.5 py-0.5 rounded">192.168.100.184</code>.
+                        ${isActive ? 'Perangkat sedang terhubung dan mentransfer data riil. ' : ''}Untuk mencatat nama aplikasi secara real-time otomatis tanpa setting manual di HP, aktifkan auto-route DNS router ke IP Raspberry Pi (<code class="text-cyan-400 font-mono font-bold bg-slate-950 px-1 py-0.5 rounded">192.168.100.184</code>).
                     </p>
+                    <div class="pt-1">
+                        <button onclick="triggerAutoRouteDns()" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-gradient-to-r from-sky-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 text-white shadow-md transition active:scale-95 inline-flex items-center gap-1.5">
+                            <i class="fa-solid fa-wand-magic-sparkles text-amber-300"></i>
+                            <span>Aktifkan Auto-Route DNS Modem (1-Klik)</span>
+                        </button>
+                    </div>
                 </div>
             `;
         } else {
@@ -1681,6 +1687,497 @@ async function steerDeviceTo5g(mac, name) {
     } catch (e) {
         showToast("Error: " + e.message, "danger");
     }
+}
+
+// ==============================================================================
+// 22. WAN & PPPoE DIAGNOSTICS CONTROLLER
+// ==============================================================================
+
+function openWanInfoModal() {
+    const modal = document.getElementById("modal-wan-info");
+    if (modal) modal.classList.remove("hidden");
+    loadWanInfoData();
+}
+
+function closeWanInfoModal() {
+    const modal = document.getElementById("modal-wan-info");
+    if (modal) modal.classList.add("hidden");
+}
+
+async function loadWanInfoData() {
+    const loading = document.getElementById("wan-info-loading");
+    const body = document.getElementById("wan-info-body");
+    if (loading) loading.classList.remove("hidden");
+    if (body) body.classList.add("hidden");
+
+    try {
+        const res = await fetch("/api/router/wan-info");
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal membaca sesi WAN");
+
+        if (document.getElementById("wan-status-text")) document.getElementById("wan-status-text").textContent = data.status || "Connected";
+        if (document.getElementById("wan-type-text")) document.getElementById("wan-type-text").textContent = `${data.connection_type || 'PPPoE'} (VLAN ${data.vlan_id || '180'})`;
+        if (document.getElementById("wan-ipv4-text")) document.getElementById("wan-ipv4-text").textContent = data.ipv4 || "-";
+        if (document.getElementById("wan-gateway-text")) document.getElementById("wan-gateway-text").textContent = data.gateway || "-";
+        if (document.getElementById("wan-dns1-text")) document.getElementById("wan-dns1-text").textContent = data.dns_primary || "-";
+        if (document.getElementById("wan-dns2-text")) document.getElementById("wan-dns2-text").textContent = data.dns_secondary || "-";
+        if (document.getElementById("wan-username-text")) document.getElementById("wan-username-text").textContent = data.pppoe_username || "-";
+        if (document.getElementById("wan-ac-text")) document.getElementById("wan-ac-text").textContent = data.access_concentrator || "-";
+
+        if (loading) loading.classList.add("hidden");
+        if (body) body.classList.remove("hidden");
+    } catch (e) {
+        if (loading) loading.innerHTML = `<p class="text-xs text-rose-400">Gagal memuat: ${e.message}</p>`;
+    }
+}
+
+// ==============================================================================
+// 23. PORT FORWARDING CONTROLLER
+// ==============================================================================
+
+function openPortMappingModal() {
+    const modal = document.getElementById("modal-port-mapping");
+    if (modal) modal.classList.remove("hidden");
+    loadPortMappingData();
+}
+
+function closePortMappingModal() {
+    const modal = document.getElementById("modal-port-mapping");
+    if (modal) modal.classList.add("hidden");
+}
+
+async function loadPortMappingData() {
+    const list = document.getElementById("port-mapping-list");
+    if (list) list.innerHTML = `<p class="text-xs text-slate-500 py-3 text-center"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat...</p>`;
+    try {
+        const res = await fetch("/api/router/port-mappings");
+        const rules = await res.json();
+        if (!res.ok) throw new Error(rules.detail || "Gagal memuat port forwarding");
+
+        if (!rules || rules.length === 0) {
+            list.innerHTML = `<div class="p-3 text-center text-xs text-slate-500 bg-slate-950/40 rounded-xl">Belum ada port forwarding yang terdaftar.</div>`;
+            return;
+        }
+
+        list.innerHTML = rules.map(r => `
+            <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between text-xs">
+                <div class="space-y-0.5">
+                    <div class="flex items-center gap-2">
+                        <span class="font-bold text-white">${r.name || 'PortForward'}</span>
+                        <span class="px-1.5 py-0.2 rounded text-[10px] bg-sky-500/20 text-sky-300 font-mono">${r.protocol}</span>
+                    </div>
+                    <div class="text-[11px] font-mono text-slate-400">
+                        Port ${r.external_port} &rarr; <span class="text-emerald-400">${r.internal_ip}</span>:${r.internal_port}
+                    </div>
+                </div>
+                <button onclick="deletePortMapping('${encodeURIComponent(r.domain)}')" class="h-7 w-7 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center transition">
+                    <i class="fa-solid fa-trash-can text-[11px]"></i>
+                </button>
+            </div>
+        `).join("");
+    } catch (e) {
+        if (list) list.innerHTML = `<p class="text-xs text-rose-400 p-2">Error: ${e.message}</p>`;
+    }
+}
+
+async function submitAddPortMapping() {
+    const name = document.getElementById("pm-name")?.value.trim();
+    const internal_ip = document.getElementById("pm-ip")?.value.trim();
+    const protocol = document.getElementById("pm-proto")?.value;
+    const external_port = parseInt(document.getElementById("pm-ext-port")?.value, 10);
+    const internal_port = parseInt(document.getElementById("pm-int-port")?.value, 10);
+
+    if (!internal_ip || !external_port || !internal_port) {
+        showToast("Lengkapi semua field port forwarding!", "warning");
+        return;
+    }
+
+    requireStepUp(async () => {
+        showToast("Menyimpan aturan Port Forwarding...", "info");
+        try {
+            const res = await fetch("/api/router/port-mappings", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    name: name || "PortRule",
+                    internal_ip,
+                    protocol,
+                    external_port,
+                    internal_port,
+                    stepup_token: currentStepUpToken,
+                    sso_token: currentSsoToken
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Gagal menyimpan port forwarding");
+            showToast(data.message || "Port forwarding berhasil ditambahkan!", "success");
+            loadPortMappingData();
+        } catch (e) {
+            showToast("Error: " + e.message, "danger");
+        }
+    }, "admin");
+}
+
+async function deletePortMapping(domain) {
+    if (!confirm("Hapus aturan Port Forwarding ini dari router?")) return;
+    requireStepUp(async () => {
+        try {
+            const res = await fetch(`/api/router/port-mappings?domain=${domain}`, {
+                method: "DELETE",
+                headers: { "Content-Type": "application/json" }
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Gagal menghapus port forwarding");
+            showToast("Port forwarding berhasil dihapus!", "success");
+            loadPortMappingData();
+        } catch (e) {
+            showToast("Error: " + e.message, "danger");
+        }
+    }, "admin");
+}
+
+// ==============================================================================
+// 24. DMZ HOST CONTROLLER
+// ==============================================================================
+
+function openDmzModal() {
+    const modal = document.getElementById("modal-dmz");
+    if (modal) modal.classList.remove("hidden");
+    loadDmzData();
+}
+
+function closeDmzModal() {
+    const modal = document.getElementById("modal-dmz");
+    if (modal) modal.classList.add("hidden");
+}
+
+async function loadDmzData() {
+    try {
+        const res = await fetch("/api/router/dmz");
+        const data = await res.json();
+        if (res.ok) {
+            const toggle = document.getElementById("toggle-dmz-enable");
+            const inputIp = document.getElementById("input-dmz-ip");
+            if (toggle) toggle.checked = !!data.enabled;
+            if (inputIp) inputIp.value = data.host_ip || "";
+        }
+    } catch (e) {
+        console.error("DMZ load error:", e);
+    }
+}
+
+async function submitDmzConfig() {
+    const enabled = !!document.getElementById("toggle-dmz-enable")?.checked;
+    const host_ip = document.getElementById("input-dmz-ip")?.value.trim();
+
+    if (enabled && !host_ip) {
+        showToast("Masukkan IP Host tujuan DMZ!", "warning");
+        return;
+    }
+
+    requireStepUp(async () => {
+        showToast("Menerapkan konfigurasi DMZ...", "info");
+        try {
+            const res = await fetch("/api/router/dmz", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    enabled,
+                    host_ip,
+                    stepup_token: currentStepUpToken,
+                    sso_token: currentSsoToken
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Gagal menerapkan DMZ");
+            showToast(data.message || "Konfigurasi DMZ berhasil disimpan!", "success");
+            closeDmzModal();
+        } catch (e) {
+            showToast("Error: " + e.message, "danger");
+        }
+    }, "admin");
+}
+
+// ==============================================================================
+// 25. DHCP STATIC IP RESERVATION CONTROLLER
+// ==============================================================================
+
+function openDhcpStaticModal() {
+    const modal = document.getElementById("modal-dhcp-static");
+    if (modal) modal.classList.remove("hidden");
+    loadDhcpStaticData();
+}
+
+function closeDhcpStaticModal() {
+    const modal = document.getElementById("modal-dhcp-static");
+    if (modal) modal.classList.add("hidden");
+}
+
+async function loadDhcpStaticData() {
+    const list = document.getElementById("dhcp-static-list");
+    if (list) list.innerHTML = `<p class="text-xs text-slate-500 py-3 text-center"><i class="fa-solid fa-spinner fa-spin mr-1"></i> Memuat...</p>`;
+    try {
+        const res = await fetch("/api/router/dhcp-static");
+        const leases = await res.json();
+        if (!res.ok) throw new Error(leases.detail || "Gagal membaca DHCP static");
+
+        if (!leases || leases.length === 0) {
+            list.innerHTML = `<div class="p-3 text-center text-xs text-slate-500 bg-slate-950/40 rounded-xl">Belum ada reservasi IP statis tersimpan.</div>`;
+            return;
+        }
+
+        list.innerHTML = leases.map(l => `
+            <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 flex items-center justify-between text-xs">
+                <div>
+                    <span class="font-bold font-mono text-emerald-400 block">${l.ip}</span>
+                    <span class="text-[11px] font-mono text-slate-400">${l.mac}</span>
+                </div>
+                <button onclick="deleteDhcpStatic('${encodeURIComponent(l.domain)}')" class="h-7 w-7 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 flex items-center justify-center transition">
+                    <i class="fa-solid fa-trash-can text-[11px]"></i>
+                </button>
+            </div>
+        `).join("");
+    } catch (e) {
+        if (list) list.innerHTML = `<p class="text-xs text-rose-400 p-2">Error: ${e.message}</p>`;
+    }
+}
+
+async function submitAddDhcpStatic() {
+    const ip = document.getElementById("dhcp-static-ip")?.value.trim();
+    const mac = document.getElementById("dhcp-static-mac")?.value.trim();
+
+    if (!ip || !mac) {
+        showToast("Masukkan IP dan MAC Address yang valid!", "warning");
+        return;
+    }
+
+    requireStepUp(async () => {
+        showToast("Menyimpan reservasi DHCP...", "info");
+        try {
+            const res = await fetch("/api/router/dhcp-static", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    ip,
+                    mac,
+                    stepup_token: currentStepUpToken,
+                    sso_token: currentSsoToken
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Gagal menyimpan reservasi DHCP");
+            showToast(data.message || "IP Statis berhasil diikat!", "success");
+            loadDhcpStaticData();
+        } catch (e) {
+            showToast("Error: " + e.message, "danger");
+        }
+    }, "admin");
+}
+
+async function deleteDhcpStatic(domain) {
+    if (!confirm("Hapus reservasi IP statis ini dari router?")) return;
+    requireStepUp(async () => {
+        try {
+            const res = await fetch(`/api/router/dhcp-static?domain=${domain}`, {
+                method: "DELETE",
+                headers: { "Content-Type": "application/json" }
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Gagal menghapus reservasi DHCP");
+            showToast("Reservasi DHCP berhasil dihapus!", "success");
+            loadDhcpStaticData();
+        } catch (e) {
+            showToast("Error: " + e.message, "danger");
+        }
+    }, "admin");
+}
+
+// ==============================================================================
+// 26. MODEM PHYSICAL LED CONTROLLER
+// ==============================================================================
+
+let currentLedStatus = true;
+
+function openLedIndicatorModal() {
+    const modal = document.getElementById("modal-led-indicator");
+    if (modal) modal.classList.remove("hidden");
+    loadLedIndicatorData();
+}
+
+function closeLedIndicatorModal() {
+    const modal = document.getElementById("modal-led-indicator");
+    if (modal) modal.classList.add("hidden");
+}
+
+async function loadLedIndicatorData() {
+    try {
+        const res = await fetch("/api/router/led-indicator");
+        const data = await res.json();
+        if (res.ok) {
+            currentLedStatus = !!data.enabled;
+            updateLedIndicatorUi();
+        }
+    } catch (e) {
+        console.error("LED status error:", e);
+    }
+}
+
+function updateLedIndicatorUi() {
+    const box = document.getElementById("led-indicator-icon-box");
+    const title = document.getElementById("led-status-title");
+    const btn = document.getElementById("btn-toggle-led");
+
+    if (currentLedStatus) {
+        if (box) box.className = "h-16 w-16 mx-auto rounded-3xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center text-2xl shadow-lg shadow-amber-500/10";
+        if (title) title.textContent = "Lampu Indikator Menyala (Normal)";
+        if (btn) btn.textContent = "Matikan Lampu (Mode Malam/Senyap)";
+        if (btn) btn.className = "w-full py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 transition border border-slate-700";
+    } else {
+        if (box) box.className = "h-16 w-16 mx-auto rounded-3xl bg-slate-800 border border-slate-700 text-slate-500 flex items-center justify-center text-2xl";
+        if (title) title.textContent = "Lampu Indikator Mati (Mode Senyap)";
+        if (btn) btn.textContent = "Nyalakan Lampu Kembali";
+        if (btn) btn.className = "w-full py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition";
+    }
+}
+
+async function toggleModemLed() {
+    const targetStatus = !currentLedStatus;
+    requireStepUp(async () => {
+        showToast(targetStatus ? "Menyalakan lampu LED..." : "Mematikan lampu LED...", "info");
+        try {
+            const res = await fetch("/api/router/led-indicator", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    enabled: targetStatus,
+                    stepup_token: currentStepUpToken,
+                    sso_token: currentSsoToken
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Gagal mengubah lampu LED");
+            currentLedStatus = targetStatus;
+            updateLedIndicatorUi();
+            showToast(data.message || "Pengaturan LED berhasil diterapkan!", "success");
+        } catch (e) {
+            showToast("Error: " + e.message, "danger");
+        }
+    }, "admin");
+}
+
+// ==============================================================================
+// 27. STRICT PROTECTED ONT AUTHENTICATION CONTROLLER
+// ==============================================================================
+
+function openOntAuthModal() {
+    requireStepUp(() => {
+        const modal = document.getElementById("modal-ont-auth");
+        if (modal) modal.classList.remove("hidden");
+        loadOntAuthData();
+        const challengeInput = document.getElementById("input-ont-challenge");
+        if (challengeInput) challengeInput.value = "";
+        checkOntChallengeInput();
+    }, "admin");
+}
+
+function closeOntAuthModal() {
+    const modal = document.getElementById("modal-ont-auth");
+    if (modal) modal.classList.add("hidden");
+}
+
+async function loadOntAuthData() {
+    try {
+        const res = await fetch("/api/router/ont-auth");
+        const data = await res.json();
+        if (res.ok) {
+            if (document.getElementById("ont-sn-text")) {
+                document.getElementById("ont-sn-text").textContent = `${data.gpon_sn || 'HWTC273D7FB6'} (${data.hex_serial || ''})`;
+            }
+            if (document.getElementById("ont-state-text")) {
+                document.getElementById("ont-state-text").textContent = data.gpon_state_desc || "O5 - Operasional (Terverifikasi)";
+            }
+        }
+    } catch (e) {
+        console.error("ONT load error:", e);
+    }
+}
+
+function checkOntChallengeInput() {
+    const input = document.getElementById("input-ont-challenge");
+    const btn = document.getElementById("btn-submit-ont-auth");
+    if (!input || !btn) return;
+    const val = input.value.trim().toUpperCase();
+    if (val === "SAYA PAHAM RESIKO") {
+        btn.disabled = false;
+        btn.classList.remove("opacity-40", "cursor-not-allowed");
+    } else {
+        btn.disabled = true;
+        btn.classList.add("opacity-40", "cursor-not-allowed");
+    }
+}
+
+async function submitOntAuth() {
+    const loid = document.getElementById("input-ont-loid")?.value.trim();
+    const password = document.getElementById("input-ont-pwd")?.value.trim();
+    const challenge = document.getElementById("input-ont-challenge")?.value.trim().toUpperCase();
+
+    if (challenge !== "SAYA PAHAM RESIKO") {
+        showToast("Tantangan gagal: Ketik tepat 'SAYA PAHAM RESIKO'!", "danger");
+        return;
+    }
+
+    if (!confirm("APAKAH ANDA YAKIN? Jika kredensial salah, koneksi internet serat optik rumah Anda ke Telkom akan putus.")) {
+        return;
+    }
+
+    requireStepUp(async () => {
+        showToast("Mengirim kredensial ONT ke modem...", "info");
+        try {
+            const res = await fetch("/api/router/ont-auth", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    loid,
+                    password,
+                    confirmation_text: challenge,
+                    stepup_token: currentStepUpToken,
+                    sso_token: currentSsoToken
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Gagal memperbarui kredensial ONT");
+            showToast("Kredensial ONT berhasil diperbarui pada modem!", "success");
+            closeOntAuthModal();
+        } catch (e) {
+            showToast("Error: " + e.message, "danger");
+        }
+    }, "admin");
+}
+
+// ==============================================================================
+// 28. 1-CLICK DHCP AUTO-ROUTE DNS CONTROLLER
+// ==============================================================================
+
+async function triggerAutoRouteDns() {
+    requireStepUp(async () => {
+        showToast("Mengonfigurasi DHCP modem ke Raspberry Pi...", "info");
+        try {
+            const res = await fetch("/api/router/dhcp-dns/auto-route", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    stepup_token: currentStepUpToken,
+                    sso_token: currentSsoToken
+                })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Gagal mengonfigurasi auto-route DNS");
+            showToast("Auto-Route DNS Aktif! Semua HP di rumah otomatis merekam aplikasi.", "success");
+            if (currentActivityMac) refreshCurrentDeviceActivity();
+        } catch (e) {
+            showToast("Error: " + e.message, "danger");
+        }
+    }, "admin");
 }
 
 

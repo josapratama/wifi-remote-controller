@@ -195,9 +195,14 @@ async def measure_ping(host="1.1.1.1", port=53, timeout=1.5) -> float:
     except Exception:
         return -1.0
 
+is_speedtest_running = False
+
 async def execute_speedtest() -> dict:
-    """Run real speedtest using speedtest-cli."""
-    global latest_speedtest
+    """Run real speedtest using speedtest-cli with concurrency lock and optimized timeout."""
+    global latest_speedtest, is_speedtest_running
+    if is_speedtest_running:
+        return {"success": True, "running": True, **latest_speedtest}
+    is_speedtest_running = True
     print("⚡ Menjalankan Speedtest dari Raspberry Pi...", flush=True)
     try:
         proc = await asyncio.create_subprocess_exec(
@@ -205,7 +210,7 @@ async def execute_speedtest() -> dict:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE
         )
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=60.0)
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=35.0)
         if proc.returncode == 0:
             data = json.loads(stdout.decode())
             ping_val = float(data.get("ping", 0.0) or 0.0)
@@ -219,9 +224,12 @@ async def execute_speedtest() -> dict:
                 "timestamp": time.strftime("%H:%M WIB")
             }
             latest_speedtest = res
+            is_speedtest_running = False
             return {"success": True, **res}
     except Exception as e:
         log.warning("Speedtest-cli error: %s", e)
+    finally:
+        is_speedtest_running = False
 
     # Return valid real speed data if available so the frontend speedometer updates
     has_real_data = bool(latest_speedtest.get("download_mbps", 0) > 0)
@@ -772,6 +780,40 @@ async def run_agent():
                             mac = payload.get("mac", "")
                             speak_voice("Mengarahkan perangkat ke pita 5 gigahertz.")
                             res = await router.steer_device_5g(mac)
+                        elif action == "get_wan_info":
+                            res = await router.get_wan_info()
+                        elif action == "get_led_indicator":
+                            res = await router.get_led_indicator_status()
+                        elif action == "set_led_indicator":
+                            res = await router.set_led_indicator_status(payload.get("enabled", True))
+                        elif action == "get_dmz":
+                            res = await router.get_dmz_config()
+                        elif action == "set_dmz":
+                            res = await router.set_dmz_config(payload.get("enabled", False), payload.get("host_ip", ""))
+                        elif action == "get_dhcp_static":
+                            res = await router.get_dhcp_static_leases()
+                        elif action == "add_dhcp_static":
+                            res = await router.add_dhcp_static_lease(payload.get("ip", ""), payload.get("mac", ""))
+                        elif action == "delete_dhcp_static":
+                            res = await router.delete_dhcp_static_lease(payload.get("domain", ""))
+                        elif action == "get_port_mappings":
+                            res = await router.get_port_mappings()
+                        elif action == "add_port_mapping":
+                            res = await router.add_port_mapping(
+                                payload.get("name", ""),
+                                payload.get("internal_ip", ""),
+                                int(payload.get("internal_port", 80)),
+                                int(payload.get("external_port", 80)),
+                                payload.get("protocol", "TCP/UDP")
+                            )
+                        elif action == "delete_port_mapping":
+                            res = await router.delete_port_mapping(payload.get("domain", ""))
+                        elif action == "get_ont_auth":
+                            res = await router.get_ont_auth_info()
+                        elif action == "set_ont_auth":
+                            res = await router.set_ont_auth_info(payload.get("loid", ""), payload.get("password", ""))
+                        elif action == "set_dhcp_primary_dns":
+                            res = await router.set_dhcp_primary_dns(payload.get("dns_ip", "192.168.100.184"))
                         else:
                             res = {"success": False, "message": f"Aksi tidak dikenal: {action}"}
 

@@ -2400,6 +2400,343 @@
         </div>
     </div>
 
+    
+    <!-- ========================================== -->
+    <!-- 1. WAN & PPPoE Diagnostics Modal           -->
+    <!-- ========================================== -->
+    <div id="modal-wan-info" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-3">
+                    <div class="h-10 w-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-globe"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-white text-base">Sesi WAN & PPPoE Modem</h3>
+                        <p class="text-[11px] text-slate-400">Status koneksi upstream internet riil</p>
+                    </div>
+                </div>
+                <button onclick="closeWanInfoModal()" class="h-8 w-8 rounded-xl bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div id="wan-info-loading" class="py-8 text-center space-y-2 text-slate-400">
+                <i class="fa-solid fa-circle-notch fa-spin text-2xl text-emerald-400"></i>
+                <p class="text-xs">Membaca sesi WAN dari modem Huawei...</p>
+            </div>
+
+            <div id="wan-info-body" class="hidden space-y-4">
+                <div class="grid grid-cols-2 gap-3">
+                    <div class="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800/80 space-y-1">
+                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Status Koneksi</span>
+                        <div class="flex items-center gap-1.5">
+                            <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <span id="wan-status-text" class="text-xs font-bold text-emerald-400">Connected</span>
+                        </div>
+                    </div>
+                    <div class="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800/80 space-y-1">
+                        <span class="text-[10px] text-slate-400 uppercase font-bold block">Tipe Koneksi</span>
+                        <span id="wan-type-text" class="text-xs font-bold text-white">PPPoE (VLAN 180)</span>
+                    </div>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2.5 text-xs font-mono">
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
+                        <span class="text-slate-400">IPv4 WAN:</span>
+                        <span id="wan-ipv4-text" class="font-bold text-sky-400">10.23.116.179</span>
+                    </div>
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
+                        <span class="text-slate-400">Gateway:</span>
+                        <span id="wan-gateway-text" class="text-slate-200">10.23.0.1</span>
+                    </div>
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
+                        <span class="text-slate-400">DNS Primer:</span>
+                        <span id="wan-dns1-text" class="text-emerald-400">182.9.96.6</span>
+                    </div>
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
+                        <span class="text-slate-400">DNS Sekunder:</span>
+                        <span id="wan-dns2-text" class="text-emerald-400">182.8.32.5</span>
+                    </div>
+                    <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
+                        <span class="text-slate-400">PPPoE User:</span>
+                        <span id="wan-username-text" class="text-amber-400">111709131624@telkom.net</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-slate-400">Access Concentrator:</span>
+                        <span id="wan-ac-text" class="text-slate-300">BNG-STO.PGC.1</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button onclick="loadWanInfoData()" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 transition">
+                    <i class="fa-solid fa-arrows-rotate mr-1"></i> Refresh
+                </button>
+                <button onclick="closeWanInfoModal()" class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+                    Tutup
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 2. Port Forwarding Modal                   -->
+    <!-- ========================================== -->
+    <div id="modal-port-mapping" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-3">
+                    <div class="h-10 w-10 rounded-2xl bg-sky-500/10 border border-sky-500/30 text-sky-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-arrow-right-arrow-left"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-white text-base">Port Forwarding (IPv4)</h3>
+                        <p class="text-[11px] text-slate-400">Teruskan port eksternal WAN ke perangkat internal</p>
+                    </div>
+                </div>
+                <button onclick="closePortMappingModal()" class="h-8 w-8 rounded-xl bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div class="max-h-48 overflow-y-auto space-y-2 pr-1" id="port-mapping-list">
+                    <p class="text-xs text-slate-500 py-3 text-center">Memuat aturan port forwarding...</p>
+                </div>
+
+                <!-- Form Tambah Port -->
+                <div class="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                    <h4 class="text-xs font-bold text-white flex items-center gap-1.5">
+                        <i class="fa-solid fa-plus text-sky-400"></i>
+                        <span>Tambah Aturan Baru</span>
+                    </h4>
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                        <input id="pm-name" type="text" placeholder="Nama Aturan (e.g. WebServer)" class="col-span-2 p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white focus:border-sky-500 outline-none">
+                        <input id="pm-ip" type="text" placeholder="IP Internal (e.g. 192.168.100.184)" class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white font-mono focus:border-sky-500 outline-none">
+                        <select id="pm-proto" class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white focus:border-sky-500 outline-none">
+                            <option value="TCP/UDP">TCP / UDP</option>
+                            <option value="TCP">TCP</option>
+                            <option value="UDP">UDP</option>
+                        </select>
+                        <input id="pm-ext-port" type="number" placeholder="Port Eksternal (e.g. 8080)" class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white font-mono focus:border-sky-500 outline-none">
+                        <input id="pm-int-port" type="number" placeholder="Port Internal (e.g. 80)" class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white font-mono focus:border-sky-500 outline-none">
+                    </div>
+                    <button onclick="submitAddPortMapping()" class="w-full py-2.5 rounded-xl text-xs font-bold bg-sky-600 hover:bg-sky-500 text-white transition">
+                        Simpan Aturan Forwarding
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 3. DMZ Host Modal                          -->
+    <!-- ========================================== -->
+    <div id="modal-dmz" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-md w-full p-6 shadow-2xl relative space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-3">
+                    <div class="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-bullseye"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-white text-base">Konfigurasi DMZ Host</h3>
+                        <p class="text-[11px] text-slate-400">Ekspos seluruh port router ke 1 komputer server</p>
+                    </div>
+                </div>
+                <button onclick="closeDmzModal()" class="h-8 w-8 rounded-xl bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <span class="text-xs font-bold text-white block">Status DMZ</span>
+                        <span class="text-[10px] text-slate-400">Arahkan seluruh paket yang tidak dipetakan</span>
+                    </div>
+                    <label class="relative inline-flex items-center cursor-pointer">
+                        <input id="toggle-dmz-enable" type="checkbox" class="sr-only peer">
+                        <div class="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500"></div>
+                    </label>
+                </div>
+
+                <div>
+                    <label class="text-[11px] text-slate-400 font-bold block mb-1">IP Host Server DMZ</label>
+                    <input id="input-dmz-ip" type="text" placeholder="192.168.100.184" class="w-full text-xs font-mono rounded-xl bg-slate-900 border border-slate-800 text-white p-2.5 focus:border-amber-500 outline-none">
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button onclick="closeDmzModal()" class="px-4 py-2 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">
+                    Batal
+                </button>
+                <button onclick="submitDmzConfig()" class="px-5 py-2 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">
+                    Terapkan DMZ
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 4. DHCP Static IP Modal                    -->
+    <!-- ========================================== -->
+    <div id="modal-dhcp-static" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-3">
+                    <div class="h-10 w-10 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-address-book"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-white text-base">DHCP Static IP Reservation</h3>
+                        <p class="text-[11px] text-slate-400">Kunci IP tetap untuk MAC Address tertentu</p>
+                    </div>
+                </div>
+                <button onclick="closeDhcpStaticModal()" class="h-8 w-8 rounded-xl bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div class="max-h-48 overflow-y-auto space-y-2 pr-1" id="dhcp-static-list">
+                    <p class="text-xs text-slate-500 py-3 text-center">Memuat reservasi DHCP...</p>
+                </div>
+
+                <div class="p-4 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-3">
+                    <h4 class="text-xs font-bold text-white flex items-center gap-1.5">
+                        <i class="fa-solid fa-plus text-emerald-400"></i>
+                        <span>Ikat IP Baru</span>
+                    </h4>
+                    <div class="grid grid-cols-2 gap-2 text-xs">
+                        <input id="dhcp-static-ip" type="text" placeholder="IP Address (e.g. 192.168.100.50)" class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white font-mono focus:border-emerald-500 outline-none">
+                        <input id="dhcp-static-mac" type="text" placeholder="MAC Address (AA:BB:CC:DD:EE:FF)" class="p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-white font-mono focus:border-emerald-500 outline-none">
+                    </div>
+                    <button onclick="submitAddDhcpStatic()" class="w-full py-2.5 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition">
+                        Simpan Reservasi IP
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 5. Modem Physical LED Modal                -->
+    <!-- ========================================== -->
+    <div id="modal-led-indicator" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm animate-fade-in">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl max-w-sm w-full p-6 shadow-2xl relative space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-3">
+                    <div class="h-10 w-10 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-lightbulb"></i>
+                    </div>
+                    <div>
+                        <h3 class="font-extrabold text-white text-base">Lampu LED Modem</h3>
+                        <p class="text-[11px] text-slate-400">Kontrol indikator fisik modem Huawei</p>
+                    </div>
+                </div>
+                <button onclick="closeLedIndicatorModal()" class="h-8 w-8 rounded-xl bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <div class="p-5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-4 text-center">
+                <div id="led-indicator-icon-box" class="h-16 w-16 mx-auto rounded-3xl bg-amber-500/20 border border-amber-500/40 text-amber-400 flex items-center justify-center text-2xl shadow-lg shadow-amber-500/10">
+                    <i id="led-icon" class="fa-solid fa-lightbulb"></i>
+                </div>
+                <div>
+                    <h4 id="led-status-title" class="font-bold text-white text-sm">Lampu Indikator Menyala</h4>
+                    <p class="text-xs text-slate-400 mt-1">Matikan lampu jika modem diletakkan di kamar tidur agar tidak silau pada malam hari.</p>
+                </div>
+                <button id="btn-toggle-led" onclick="toggleModemLed()" class="w-full py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-slate-950 transition">
+                    Matikan Lampu (Mode Senyap)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 6. STRICT PROTECTED ONT AUTHENTICATION MODAL -->
+    <!-- ========================================== -->
+    <div id="modal-ont-auth" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md animate-fade-in">
+        <div class="bg-slate-900 border-2 border-rose-500/50 rounded-3xl max-w-lg w-full p-6 shadow-2xl relative space-y-5">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <div class="flex items-center gap-3">
+                    <div class="h-10 w-10 rounded-2xl bg-rose-500/20 border border-rose-500/40 text-rose-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-shield-halved"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h3 class="font-extrabold text-white text-base">Autentikasi ONT GPON & LOID</h3>
+                            <span class="text-[9px] uppercase font-black px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-400 border border-rose-500/30">Ketat</span>
+                        </div>
+                        <p class="text-[11px] text-slate-400">Area konfigurasi sensitif pendaftaran OLT ISP</p>
+                    </div>
+                </div>
+                <button onclick="closeOntAuthModal()" class="h-8 w-8 rounded-xl bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Red Danger Alert Banner -->
+            <div class="p-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs flex gap-2.5 items-start">
+                <i class="fa-solid fa-triangle-exclamation text-rose-400 mt-0.5 text-sm shrink-0"></i>
+                <div class="space-y-1">
+                    <span class="font-bold text-white block">PERINGATAN TINGKAT TINGGI ISP</span>
+                    <p class="text-[11px] leading-relaxed text-rose-200/90">
+                        Mengubah Serial Number atau LOID akan memutus koneksi optik modem dari OLT Telkom. Koneksi internet rumah akan <b>terputus total</b> jika data otentikasi tidak cocok.
+                    </p>
+                </div>
+            </div>
+
+            <!-- GPON Hardware Info -->
+            <div class="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2 text-xs font-mono">
+                <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
+                    <span class="text-slate-400 font-sans">GPON Serial Number:</span>
+                    <span id="ont-sn-text" class="font-bold text-sky-400">HWTC273D7FB6</span>
+                </div>
+                <div class="flex items-center justify-between pb-2 border-b border-slate-800/60">
+                    <span class="text-slate-400 font-sans">Status OLT:</span>
+                    <span id="ont-state-text" class="font-bold text-emerald-400">O5 - Operasional (Terverifikasi)</span>
+                </div>
+                <div class="flex items-center justify-between">
+                    <span class="text-slate-400 font-sans">Metode Autentikasi:</span>
+                    <span class="text-slate-200">SN + Password (Telkom)</span>
+                </div>
+            </div>
+
+            <!-- Input LOID & Password -->
+            <div class="space-y-3">
+                <div>
+                    <label class="text-[11px] text-slate-400 font-bold block mb-1">LOID (Logic ONT Identifier)</label>
+                    <input id="input-ont-loid" type="text" placeholder="Masukkan LOID baru jika diinstruksikan teknisi" class="w-full text-xs font-mono rounded-xl bg-slate-950 border border-slate-800 text-white p-2.5 focus:border-rose-500 outline-none">
+                </div>
+                <div>
+                    <label class="text-[11px] text-slate-400 font-bold block mb-1">Password ONT</label>
+                    <input id="input-ont-pwd" type="password" placeholder="Password otentikasi OLT" class="w-full text-xs font-mono rounded-xl bg-slate-950 border border-slate-800 text-white p-2.5 focus:border-rose-500 outline-none">
+                </div>
+
+                <!-- Strict Confirmation Challenge Box -->
+                <div class="p-3.5 rounded-2xl bg-slate-950/90 border border-rose-500/40 space-y-2">
+                    <label class="text-[11px] text-rose-300 font-bold block">
+                        Ketik persis: <span class="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-400 font-mono tracking-wider">SAYA PAHAM RESIKO</span> untuk membuka tombol simpan:
+                    </label>
+                    <input id="input-ont-challenge" oninput="checkOntChallengeInput()" type="text" placeholder="Ketik persis kalimat di atas..." class="w-full text-xs font-bold font-mono uppercase rounded-xl bg-slate-900 border border-rose-500/30 text-rose-400 p-2.5 focus:border-rose-500 outline-none">
+                </div>
+            </div>
+
+            <div class="flex justify-end gap-2 pt-2 border-t border-slate-800">
+                <button onclick="closeOntAuthModal()" class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-800 text-slate-300">
+                    Batal
+                </button>
+                <button id="btn-submit-ont-auth" onclick="submitOntAuth()" disabled class="px-5 py-2.5 rounded-xl text-xs font-black bg-rose-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-rose-500 text-white transition shadow-lg shadow-rose-600/30">
+                    Simpan Perubahan ONT
+                </button>
+            </div>
+        </div>
+    </div>
+
     </div> <!-- End #app-dashboard -->
 
     <div id="toast-container" class="fixed bottom-5 right-5 z-50 space-y-2 pointer-events-none"></div>

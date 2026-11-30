@@ -768,6 +768,23 @@ async def send_weekly_digest(agent_manager) -> dict:
     return {"success": True, "message": "Rekap mingguan berhasil dikirim!"}
 
 
+async def send_telegram_notification(text: str) -> bool:
+    """Send high-priority alert notification to configured Telegram Bot chat."""
+    try:
+        token = telegram_config.get("bot_token", "").strip()
+        chat_id = telegram_config.get("chat_id", "").strip()
+        if token and chat_id and telegram_config.get("enabled"):
+            url = f"https://api.telegram.org/bot{token}/sendMessage"
+            body = {"chat_id": chat_id, "text": text, "parse_mode": "HTML"}
+            req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers={"Content-Type": "application/json"})
+            loop = asyncio.get_event_loop()
+            await loop.run_in_executor(None, lambda: urllib.request.urlopen(req, timeout=6))
+            return True
+    except Exception as e:
+        print(f"send_telegram_notification error: {e}", flush=True)
+    return False
+
+
 # ==============================================================================
 # AuthHub HTTP helpers
 # ==============================================================================

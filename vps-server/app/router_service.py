@@ -38,7 +38,8 @@ from app.core import (
     get_wib_now_str, add_log, clear_logs, client_ip, normalize_mac, require_admin,
     save_metadata, save_schedules, save_telegram, save_telemetry,
     save_speedtest, save_dns_filter, save_eco_mode, save_local_dns,
-    save_vouchers, save_webhooks, send_weekly_digest, dispatch_external_webhook
+    save_vouchers, save_webhooks, send_weekly_digest, dispatch_external_webhook,
+    send_telegram_notification
 )
 
 TIME_PATTERN = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")
@@ -292,8 +293,20 @@ router_service_router = APIRouter(dependencies=[Depends(require_admin)])
 @router_service_router.post("/api/speedtest/run")
 async def run_speedtest_api(payload: dict):
     add_log("speedtest", "Admin menjalankan uji kecepatan internet (Speedtest)", "sky")
-    res = await manager.send_command_to_agent("run_speedtest", {})
+    try:
+        res = await manager.send_command_to_agent("run_speedtest", {})
+    except HTTPException as e:
+        if speedtest_history:
+            return speedtest_history[0]
+        raise e
+    except Exception as e:
+        if speedtest_history:
+            return speedtest_history[0]
+        raise HTTPException(status_code=502, detail=f"Speedtest error: {e}")
+
     if isinstance(res, dict) and res.get("success") is False and not res.get("download_mbps"):
+        if speedtest_history:
+            return speedtest_history[0]
         add_log("speedtest", f"Speedtest gagal: {res.get('message', 'tidak diketahui')}", "rose")
         raise HTTPException(status_code=502, detail=res.get("message", "Speedtest gagal"))
 
@@ -1314,6 +1327,186 @@ async def test_webhook(request: Request):
 async def trigger_weekly_digest_test(request: Request):
     add_log("system", "Uji coba pengiriman rekap mingguan dipicu manual oleh Admin", "sky", ip=client_ip(request))
     res = await send_weekly_digest(manager)
+    return res
+
+
+# ==============================================================================
+# 11. Huawei Hardware Router Management & Protected ONT Engine
+# ==============================================================================
+
+@router_service_router.get("/api/router/wan-info")
+async def get_wan_info_api():
+    """Fetch genuine WAN PPPoE session diagnostics from Huawei HG8145V5 hardware."""
+    res = await manager.send_command_to_agent("get_wan_info", {})
+    return res
+
+
+@router_service_router.get("/api/router/led-indicator")
+async def get_led_indicator_api():
+    """Fetch physical LED lights status on Huawei HG8145V5 modem."""
+    res = await manager.send_command_to_agent("get_led_indicator", {})
+    return res
+
+
+@router_service_router.post("/api/router/led-indicator", dependencies=[Depends(require_stepup)])
+async def set_led_indicator_api(payload: dict, request: Request):
+    """Toggle physical modem LEDs (Quiet / Sleep mode)."""
+    enabled = bool(payload.get("enabled", True))
+    res = await manager.send_command_to_agent("set_led_indicator", {"enabled": enabled})
+    mode_str = "Menyalakan" if enabled else "Mematikan"
+    add_log("router", f"Admin {mode_str} lampu LED fisik modem Huawei HG8145V5", "sky", ip=client_ip(request))
+    return res
+
+
+@router_service_router.get("/api/router/port-mappings")
+async def get_port_mappings_api():
+    """List active port forwarding rules from Huawei HG8145V5 router."""
+    res = await manager.send_command_to_agent("get_port_mappings", {})
+    return res
+
+
+@router_service_router.post("/api/router/port-mappings", dependencies=[Depends(require_stepup)])
+async def add_port_mapping_api(payload: dict, request: Request):
+    """Add new IPv4 port forwarding rule to Huawei router."""
+    name = str(payload.get("name", "")).strip() or "PortForward"
+    internal_ip = str(payload.get("internal_ip", "")).strip()
+    internal_port = int(payload.get("internal_port", 0))
+    external_port = int(payload.get("external_port", 0))
+    protocol = str(payload.get("protocol", "TCP/UDP")).strip()
+
+    if not internal_ip or internal_port <= 0 or external_port <= 0:
+        raise HTTPException(status_code=400, detail="Data Port Forwarding tidak lengkap atau tidak valid.")
+
+    res = await manager.send_command_to_agent("add_port_mapping", {
+        "name": name,
+        "internal_ip": internal_ip,
+        "internal_port": internal_port,
+        "external_port": external_port,
+        "protocol": protocol
+    })
+    add_log("router", f"Admin menambahkan Port Forwarding: {name} ({protocol} {external_port} -> {internal_ip}:{internal_port})", "emerald", ip=client_ip(request))
+    return res
+
+
+@router_service_router.delete("/api/router/port-mappings", dependencies=[Depends(require_stepup)])
+async def delete_port_mapping_api(request: Request):
+    """Delete port forwarding rule by domain."""
+    domain = request.query_params.get("domain", "")
+    if not domain:
+        raise HTTPException(status_code=400, detail="Domain port forwarding wajib ditentukan.")
+    res = await manager.send_command_to_agent("delete_port_mapping", {"domain": domain})
+    add_log("router", f"Admin menghapus aturan Port Forwarding ({domain})", "rose", ip=client_ip(request))
+    return res
+
+
+@router_service_router.get("/api/router/dmz")
+async def get_dmz_api():
+    """Get DMZ Host status from Huawei HG8145V5 router."""
+    res = await manager.send_command_to_agent("get_dmz", {})
+    return res
+
+
+@router_service_router.post("/api/router/dmz", dependencies=[Depends(require_stepup)])
+async def set_dmz_api(payload: dict, request: Request):
+    """Set DMZ Host on Huawei router."""
+    enabled = bool(payload.get("enabled", False))
+    host_ip = str(payload.get("host_ip", "")).strip()
+    if enabled and not host_ip:
+        raise HTTPException(status_code=400, detail="IP Host DMZ wajib diisi saat mengaktifkan DMZ.")
+
+    res = await manager.send_command_to_agent("set_dmz", {"enabled": enabled, "host_ip": host_ip})
+    action_str = f"mengaktifkan DMZ ke {host_ip}" if enabled else "menonaktifkan DMZ"
+    add_log("router", f"Admin {action_str} pada modem Huawei", "sky", ip=client_ip(request))
+    return res
+
+
+@router_service_router.get("/api/router/dhcp-static")
+async def get_dhcp_static_api():
+    """List static IP reservations from Huawei DHCP server."""
+    res = await manager.send_command_to_agent("get_dhcp_static", {})
+    return res
+
+
+@router_service_router.post("/api/router/dhcp-static", dependencies=[Depends(require_stepup)])
+async def add_dhcp_static_api(payload: dict, request: Request):
+    """Add static IP reservation to Huawei DHCP server."""
+    ip = str(payload.get("ip", "")).strip()
+    mac = str(payload.get("mac", "")).strip()
+    if not ip or not mac:
+        raise HTTPException(status_code=400, detail="IP dan MAC Address wajib diisi.")
+
+    res = await manager.send_command_to_agent("add_dhcp_static", {"ip": ip, "mac": mac})
+    add_log("router", f"Admin menambahkan Reservasi DHCP IP Statis: {ip} -> {mac}", "emerald", ip=client_ip(request))
+    return res
+
+
+@router_service_router.delete("/api/router/dhcp-static", dependencies=[Depends(require_stepup)])
+async def delete_dhcp_static_api(request: Request):
+    """Delete static DHCP reservation from Huawei router."""
+    domain = request.query_params.get("domain", "")
+    if not domain:
+        raise HTTPException(status_code=400, detail="Domain reservasi DHCP wajib ditentukan.")
+    res = await manager.send_command_to_agent("delete_dhcp_static", {"domain": domain})
+    add_log("router", f"Admin menghapus Reservasi DHCP Statis ({domain})", "rose", ip=client_ip(request))
+    return res
+
+
+@router_service_router.post("/api/router/dhcp-dns/auto-route", dependencies=[Depends(require_stepup)])
+async def set_dhcp_auto_dns_api(request: Request):
+    """Auto-route modem DHCP Primary DNS to Raspberry Pi (192.168.100.184) for 100% app DNS tracking."""
+    res = await manager.send_command_to_agent("set_dhcp_primary_dns", {"dns_ip": "192.168.100.184"})
+    add_log("router", "Admin mengaktifkan Auto-Route DNS Modem: DHCP Primary DNS diarahkan ke Raspberry Pi", "emerald", ip=client_ip(request))
+    return res
+
+
+# ==============================================================================
+# 12. PROTECTED ISP ONT & LOID AUTHENTICATION (STRICT MULTI-LAYER GUARD)
+# ==============================================================================
+
+@router_service_router.get("/api/router/ont-auth", dependencies=[Depends(require_stepup)])
+async def get_ont_auth_api(request: Request):
+    """Read ONT GPON registration status and LOID authentication details."""
+    res = await manager.send_command_to_agent("get_ont_auth", {})
+    add_log("security", "Admin mengakses informasi registrasi GPON ONT modem Huawei", "sky", ip=client_ip(request))
+    return res
+
+
+@router_service_router.post("/api/router/ont-auth", dependencies=[Depends(require_stepup)])
+async def set_ont_auth_api(payload: dict, request: Request):
+    """
+    Update GPON LOID / Password.
+    CRITICAL ISP RECONFIGURATION:
+    Requires:
+      1. Active Admin SSO session
+      2. Step-Up PIN verification (require_stepup)
+      3. Strict Challenge Confirmation Text ('SAYA PAHAM RESIKO')
+      4. Instant Telegram Security Alert with IP & Timestamp
+    """
+    confirmation = str(payload.get("confirmation_text", "")).strip()
+    if confirmation != "SAYA PAHAM RESIKO":
+        add_log("security", "Percobaan pengubahan kredensial ONT ditolak: Kata konfirmasi tantangan tidak cocok!", "rose", ip=client_ip(request))
+        raise HTTPException(
+            status_code=400,
+            detail="Tantangan keamanan gagal: Anda wajib mengetik tepat 'SAYA PAHAM RESIKO' untuk mengubah kredensial ONT modem!"
+        )
+
+    loid = str(payload.get("loid", "")).strip()
+    password = str(payload.get("password", "")).strip()
+
+    # Send Critical Telegram Alert Immediately
+    client_addr = client_ip(request)
+    now_str = get_wib_now_str()
+    asyncio.create_task(send_telegram_notification(
+        f"🚨 <b>PERINGATAN TINGGI: PENGUBAHAN ONT LOID MODEM!</b>\n\n"
+        f"Kredensial ONT Huawei HG8145V5 sedang diubah!\n"
+        f"👤 <b>Pelaku:</b> Administrator Terverifikasi PIN\n"
+        f"🌐 <b>IP Address:</b> <code>{client_addr}</code>\n"
+        f"⏰ <b>Waktu:</b> {now_str}\n"
+        f"⚠️ Jika OLT Telkom menolak kredensial ini, koneksi fiber optik internet rumah akan terputus total."
+    ))
+
+    res = await manager.send_command_to_agent("set_ont_auth", {"loid": loid, "password": password})
+    add_log("security", f"Kredensial ONT LOID modem Huawei diperbarui dari IP {client_addr}!", "amber", ip=client_addr)
     return res
 
 
