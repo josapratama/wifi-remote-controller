@@ -866,6 +866,9 @@ function renderDeviceCards(devices) {
                             <button onclick="openActivityModal('${d.mac}', '${rawDisplayName}')" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 transition shadow-xs" title="Lihat Aktivitas Web & Aplikasi">
                                 <i class="fa-solid fa-chart-pie"></i>
                             </button>
+                            <button onclick="openVoucherModal('${d.mac}')" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 transition shadow-xs" title="Buka Blokir dengan Voucher Tamu">
+                                <i class="fa-solid fa-ticket"></i>
+                            </button>
                         ` : `
                             <div class="w-full py-1.5 text-center text-xs text-rose-400 font-semibold bg-rose-500/10 rounded-xl">Perangkat Ini Diblokir oleh Admin</div>
                         `
@@ -890,8 +893,14 @@ function renderDeviceCards(devices) {
                             <button onclick="openActivityModal('${d.mac}', '${rawDisplayName}')" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 transition shadow-xs" title="Lihat Aktivitas Web & Aplikasi">
                                 <i class="fa-solid fa-chart-pie"></i>
                             </button>
+                            <button onclick="openVoucherModal('${d.mac}')" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 transition shadow-xs" title="Buka Blokir dengan Voucher Tamu">
+                                <i class="fa-solid fa-ticket"></i>
+                            </button>
                             <button onclick="openGuestTimerModal('${d.mac}')" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-amber-400 border border-slate-700 transition" title="Beri Akses Sementara (Timer)">
                                 <i class="fa-solid fa-hourglass-half"></i>
+                            </button>
+                            <button onclick="openVoucherModal('${d.mac}')" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-amber-500/15 hover:bg-amber-500/30 text-amber-300 border border-amber-500/30 transition shadow-xs" title="Terapkan Voucher Tamu ke Perangkat Ini">
+                                <i class="fa-solid fa-ticket"></i>
                             </button>
                         ` : `
                             <button onclick="openActivityModal('${d.mac}', '${rawDisplayName}')" class="w-full py-1.5 text-center text-xs text-indigo-400 font-semibold bg-indigo-500/10 rounded-xl hover:bg-indigo-500/20 transition flex items-center justify-center gap-1.5">

@@ -401,30 +401,119 @@ async function submitDirectSsoLogin() {
     return loginWithCredentials();
 }
 
-// Login Screen Tab Switcher (1-Klik SSO vs Password)
+// Login Screen Tab Switcher (1-Klik SSO vs Password vs Tukar Voucher)
 function switchLoginTab(tab) {
     const ssoView = document.getElementById("view-login-sso");
     const directView = document.getElementById("view-login-direct");
+    const voucherView = document.getElementById("view-login-voucher");
     const tabSso = document.getElementById("tab-login-sso");
     const tabDirect = document.getElementById("tab-login-direct");
+    const tabVoucher = document.getElementById("tab-login-voucher");
+
+    // Reset all tabs
+    [tabSso, tabDirect, tabVoucher].forEach(t => {
+        if (t) t.className = "py-2 px-2 rounded-xl transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-slate-200 font-bold";
+    });
+    if (ssoView) ssoView.classList.add("hidden");
+    if (directView) directView.classList.add("hidden");
+    if (voucherView) voucherView.classList.add("hidden");
 
     if (tab === "sso") {
         if (ssoView) ssoView.classList.remove("hidden");
-        if (directView) directView.classList.add("hidden");
-        if (tabSso) {
-            tabSso.className = "py-2 px-3 rounded-xl transition flex items-center justify-center gap-2 bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold";
-        }
-        if (tabDirect) {
-            tabDirect.className = "py-2 px-3 rounded-xl transition flex items-center justify-center gap-2 text-slate-400 hover:text-slate-200 font-bold";
-        }
-    } else {
-        if (ssoView) ssoView.classList.add("hidden");
+        if (tabSso) tabSso.className = "py-2 px-2 rounded-xl transition flex items-center justify-center gap-1.5 bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold";
+    } else if (tab === "direct") {
         if (directView) directView.classList.remove("hidden");
-        if (tabDirect) {
-            tabDirect.className = "py-2 px-3 rounded-xl transition flex items-center justify-center gap-2 bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold";
+        if (tabDirect) tabDirect.className = "py-2 px-2 rounded-xl transition flex items-center justify-center gap-1.5 bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold";
+    } else if (tab === "voucher") {
+        if (voucherView) voucherView.classList.remove("hidden");
+        if (tabVoucher) tabVoucher.className = "py-2 px-2 rounded-xl transition flex items-center justify-center gap-1.5 bg-amber-600 text-white shadow-md shadow-amber-600/30 font-bold";
+        loadPublicDevicesForVoucher();
+    }
+}
+
+// Guest Public Voucher Redemption Logic
+async function loadPublicDevicesForVoucher() {
+    const select = document.getElementById("guest-voucher-device");
+    if (!select) return;
+    try {
+        const res = await fetch("/api/public/connected-devices");
+        if (res.ok) {
+            const devices = await res.json();
+            if (!devices || devices.length === 0) {
+                select.innerHTML = '<option value="">-- Tidak ada perangkat terdeteksi (Gunakan input IP di bawah) --</option>';
+                return;
+            }
+            select.innerHTML = '<option value="">-- Pilih Perangkat / HP Anda --</option>' +
+                devices.map(d => {
+                    const groupLabel = d.group === "tamu" ? " [Tamu]" : (d.is_blocked ? " [Diblokir]" : "");
+                    return `<option value="${d.mac}">${d.name} (${d.ip || 'No IP'})${groupLabel}</option>`;
+                }).join("");
         }
-        if (tabSso) {
-            tabSso.className = "py-2 px-3 rounded-xl transition flex items-center justify-center gap-2 text-slate-400 hover:text-slate-200 font-bold";
+    } catch (e) {
+        console.warn("Gagal memuat perangkat:", e);
+    }
+}
+
+async function redeemGuestVoucherPublic() {
+    const code = document.getElementById("guest-voucher-code")?.value?.trim();
+    const mac = document.getElementById("guest-voucher-device")?.value?.trim();
+    const manualIp = document.getElementById("guest-voucher-ip")?.value?.trim();
+    const resBox = document.getElementById("guest-voucher-result");
+    const btn = document.getElementById("btn-guest-redeem");
+
+    if (!code) {
+        showToast("Ketik kode voucher yang Anda miliki!", "warning");
+        return;
+    }
+    if (!mac && !manualIp) {
+        showToast("Pilih perangkat Anda dari dropdown atau masukkan IP HP Anda!", "warning");
+        return;
+    }
+
+    try {
+        if (btn) {
+            btn.disabled = true;
+            btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Mengaktifkan Akses Wi-Fi...`;
+        }
+
+        const res = await fetch("/api/vouchers/redeem", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code, mac: mac || "", ip: manualIp || "" })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal mengaktifkan voucher");
+
+        if (resBox) {
+            resBox.classList.remove("hidden");
+            resBox.className = "p-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs space-y-1.5";
+            resBox.innerHTML = `
+                <div class="flex items-center gap-2 font-bold text-white text-sm">
+                    <i class="fa-solid fa-circle-check text-emerald-400"></i>
+                    <span>Akses Internet Berhasil Aktif!</span>
+                </div>
+                <p class="text-[11px] text-slate-300">${data.message || 'Perangkat Anda kini dapat mengakses internet tanpa batasan.'}</p>
+                <div class="text-[10px] text-emerald-400/90 font-mono">Kode: <b>${code}</b> &bull; Selamat berselancar!</div>
+            `;
+        }
+        showToast("Internet Aktif! Selamat menikmati koneksi Wi-Fi.", "success");
+    } catch (e) {
+        if (resBox) {
+            resBox.classList.remove("hidden");
+            resBox.className = "p-3.5 rounded-2xl bg-rose-500/15 border border-rose-500/30 text-rose-300 text-xs space-y-1";
+            resBox.innerHTML = `
+                <div class="flex items-center gap-2 font-bold text-white">
+                    <i class="fa-solid fa-circle-xmark text-rose-400"></i>
+                    <span>Gagal Mengaktifkan Voucher</span>
+                </div>
+                <p class="text-[11px] text-rose-200">${e.message}</p>
+            `;
+        }
+        showToast(e.message, "danger");
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = `<i class="fa-solid fa-rocket"></i> Aktifkan Akses Wi-Fi`;
         }
     }
 }

@@ -288,6 +288,7 @@ manager = AgentManager()
 # Router Service API Endpoints
 # ==============================================================================
 router_service_router = APIRouter(dependencies=[Depends(require_admin)])
+public_router = APIRouter()
 
 # Speedtest Endpoints
 @router_service_router.post("/api/speedtest/run")
@@ -1204,6 +1205,22 @@ async def get_vouchers():
     return guest_vouchers
 
 
+@public_router.get("/api/public/connected-devices")
+async def get_public_connected_devices():
+    """Daftar aman perangkat aktif untuk memudahkan pemilihan perangkat saat penukaran voucher tamu."""
+    devs = manager.latest_status.get("devices", [])
+    safe_list = []
+    for d in devs:
+        safe_list.append({
+            "mac": d.get("mac", ""),
+            "ip": d.get("ip", ""),
+            "name": d.get("custom_name") or d.get("hostname") or "Perangkat Tamu",
+            "is_blocked": d.get("is_blocked", False),
+            "group": d.get("group", "umum"),
+        })
+    return safe_list
+
+
 @router_service_router.post("/api/vouchers/create")
 async def create_vouchers(payload: dict, request: Request):
     duration_minutes = int(payload.get("duration_minutes", 120))
@@ -1228,10 +1245,24 @@ async def create_vouchers(payload: dict, request: Request):
     return {"ok": True, "created": created}
 
 
-@router_service_router.post("/api/vouchers/redeem")
+@public_router.post("/api/vouchers/redeem")
+@public_router.post("/api/public/vouchers/redeem")
 async def redeem_voucher(payload: dict, request: Request):
     code = str(payload.get("code", "")).strip().upper()
-    mac = normalize_mac(payload.get("mac", ""))
+    raw_mac = str(payload.get("mac", "")).strip()
+    target_ip = str(payload.get("ip", "")).strip()
+
+    mac = ""
+    if raw_mac:
+        mac = normalize_mac(raw_mac)
+    elif target_ip:
+        for d in manager.latest_status.get("devices", []):
+            if d.get("ip") == target_ip and d.get("mac"):
+                mac = normalize_mac(d.get("mac", ""))
+                break
+
+    if not mac:
+        raise HTTPException(status_code=400, detail="Perangkat (MAC atau IP) wajib ditentukan untuk aktivasi voucher.")
 
     match = None
     for v in guest_vouchers:

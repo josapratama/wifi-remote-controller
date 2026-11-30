@@ -1527,9 +1527,37 @@ async function deleteLocalDnsRecord(recordId) {
 // 19. GUEST ACCESS VOUCHER GENERATOR CONTROLLER
 // ==============================================================================
 
-async function openVoucherModal() {
+function populateVoucherDeviceDropdown(selectedMac = "") {
+    const select = document.getElementById("voucher-target-device");
+    if (!select) return;
+
+    let devices = [];
+    if (typeof liveData !== "undefined" && Array.isArray(liveData?.devices)) {
+        devices = liveData.devices;
+    }
+
+    if (!devices || devices.length === 0) {
+        select.innerHTML = '<option value="">-- Tidak ada perangkat aktif terdeteksi --</option>';
+        return;
+    }
+
+    select.innerHTML = '<option value="">-- Pilih Perangkat Terhubung --</option>' +
+        devices.map(d => {
+            const name = d.custom_name || d.hostname || "Device";
+            const isGuest = (d.group === "tamu");
+            const isBlocked = d.is_blocked;
+            const statusLabel = isGuest ? " (Tamu)" : (isBlocked ? " (Diblokir)" : "");
+            const sel = (selectedMac && d.mac && d.mac.toUpperCase() === selectedMac.toUpperCase()) ? "selected" : "";
+            return `<option value="${d.mac}" ${sel}>${name} (${d.ip || 'No IP'} - ${d.mac})${statusLabel}</option>`;
+        }).join("");
+}
+
+async function openVoucherModal(preselectedMac = "") {
     const modal = document.getElementById("voucher-modal");
     if (!modal) return;
+
+    populateVoucherDeviceDropdown(preselectedMac);
+
     try {
         const res = await fetch("/api/vouchers");
         if (res.ok) {
@@ -1547,6 +1575,53 @@ function closeVoucherModal() {
     if (modal) modal.classList.add("hidden");
 }
 
+function selectVoucherForRedeem(code) {
+    const codeInput = document.getElementById("voucher-redeem-code");
+    if (codeInput) {
+        codeInput.value = code;
+        codeInput.classList.add("ring-2", "ring-amber-500");
+        setTimeout(() => codeInput.classList.remove("ring-2", "ring-amber-500"), 1500);
+    }
+    const devSelect = document.getElementById("voucher-target-device");
+    if (devSelect && !devSelect.value) {
+        devSelect.focus();
+        showToast(`Kode ${code} dipilih! Silakan pilih perangkat tujuan di atas.`, "info");
+    } else if (devSelect && devSelect.value) {
+        showToast(`Kode ${code} siap diterapkan ke perangkat terpilih!`, "info");
+    }
+}
+
+async function redeemVoucherFromUi() {
+    const code = document.getElementById("voucher-redeem-code")?.value?.trim();
+    const mac = document.getElementById("voucher-target-device")?.value?.trim();
+
+    if (!code) {
+        showToast("Masukkan atau pilih kode voucher terlebih dahulu!", "warning");
+        return;
+    }
+    if (!mac) {
+        showToast("Pilih perangkat tamu yang ingin diaktifkan dari dropdown!", "warning");
+        return;
+    }
+
+    try {
+        const res = await fetch("/api/vouchers/redeem", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ code, mac })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal mengaktifkan voucher");
+        showToast(data.message || "Voucher berhasil diaktifkan!", "success");
+        const codeInput = document.getElementById("voucher-redeem-code");
+        if (codeInput) codeInput.value = "";
+        openVoucherModal(mac);
+        if (typeof refreshData === "function") refreshData();
+    } catch (e) {
+        showToast("Gagal Tukar Voucher: " + e.message, "danger");
+    }
+}
+
 function renderVouchersTable(vouchers) {
     const container = document.getElementById("vouchers-table");
     if (!container) return;
@@ -1561,10 +1636,15 @@ function renderVouchersTable(vouchers) {
         return `
             <div class="flex items-center justify-between p-2.5 rounded-2xl ${isUsed ? 'bg-slate-950/40 border-slate-800/60 opacity-60' : 'bg-amber-500/10 border-amber-500/20'} border text-xs transition">
                 <div>
-                    <span class="font-mono font-bold text-white text-sm tracking-wider cursor-pointer hover:text-amber-400" onclick="copyToClipboard('${v.code}', 'Kode Voucher')" title="Klik untuk Salin">${v.code}</span>
+                    <span class="font-mono font-bold text-white text-sm tracking-wider cursor-pointer hover:text-amber-400" onclick="selectVoucherForRedeem('${v.code}')" title="Klik untuk Gunakan">${v.code}</span>
                     <span class="text-[10px] text-slate-400 block">${v.duration_minutes} Menit • ${isUsed ? `Digunakan (${v.redeemed_by})` : 'Tersedia'}</span>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-1.5">
+                    ${!isUsed ? `
+                        <button onclick="selectVoucherForRedeem('${v.code}')" class="px-2 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 text-[10px] font-bold transition flex items-center gap-1" title="Terapkan voucher ini">
+                            <i class="fa-solid fa-bolt"></i> Pakai
+                        </button>
+                    ` : ''}
                     <button onclick="copyToClipboard('${v.code}', 'Kode Voucher')" class="p-1.5 rounded-lg text-amber-400 hover:bg-amber-500/20 transition" title="Salin Kode">
                         <i class="fa-solid fa-copy text-xs"></i>
                     </button>

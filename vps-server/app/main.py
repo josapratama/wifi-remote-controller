@@ -86,7 +86,7 @@ from app.core import (
     schedules,
     dns_filter_config,
 )
-from app.router_service import manager, router_service_router
+from app.router_service import manager, router_service_router, public_router
 from app.advanced_intelligence import advanced_router
 from app.notify import push_router
 
@@ -353,6 +353,7 @@ async def websocket_browser_endpoint(websocket: WebSocket):
 # Register Modular API Routers
 # ==============================================================================
 app.include_router(auth_router)            # SSO login/logout/session endpoints
+app.include_router(public_router)          # Public endpoints (guest voucher redemption & device list)
 app.include_router(router_service_router)  # Core router & device management
 app.include_router(push_router)            # Web Push subscriptions (optional pywebpush)
 app.include_router(advanced_router)        # Intelligence, FUP, threats & exports
