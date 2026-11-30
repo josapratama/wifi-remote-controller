@@ -19,8 +19,9 @@ export const routerApi = {
     body: JSON.stringify({})
   }),
   
-  rebootRouter: () => apiClient('/api/reboot', {
-    method: 'POST'
+  rebootRouter: () => apiClient('/api/router/reboot', {
+    method: 'POST',
+    body: JSON.stringify({})
   }),
   
   updateDeviceMeta: (mac, metadata) => apiClient(`/api/devices/${encodeURIComponent(mac)}/edit`, {
@@ -28,9 +29,9 @@ export const routerApi = {
     body: JSON.stringify(metadata)
   }),
   
-  setSpeedLimit: (mac, limit_kbps) => apiClient(`/api/devices/${encodeURIComponent(mac)}/limit`, {
+  setSpeedLimit: (mac, limit_kbps) => apiClient(`/api/devices/${encodeURIComponent(mac)}/speed-limit`, {
     method: 'POST',
-    body: JSON.stringify({ limit_kbps })
+    body: JSON.stringify({ speed_limit_kbps: limit_kbps, limit_kbps })
   }),
 
   runSpeedtest: () => apiClient('/api/speedtest/run', {
@@ -45,5 +46,7 @@ export const routerApi = {
     body: JSON.stringify({})
   }),
 
-  getAppActivity: (mac = '') => apiClient(`/api/agent/app-activity?mac=${encodeURIComponent(mac)}`)
+  getAppActivity: (mac = '') => mac
+    ? apiClient(`/api/devices/${encodeURIComponent(mac)}/activity`)
+    : apiClient('/api/activity/overview')
 };

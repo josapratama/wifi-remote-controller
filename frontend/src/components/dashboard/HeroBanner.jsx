@@ -5,11 +5,14 @@ import { Power, Wifi, ShieldX, Radio } from 'lucide-react';
 
 export function HeroBanner() {
   const { routerData, toggleAllWifi } = useApp();
-  const wifiEnabled = routerData?.wifi_enabled ?? true;
-  const connectedCount = routerData?.stats?.connected_count ?? (routerData?.devices?.filter((d) => !d.is_blocked)?.length ?? 0);
-  const blockedCount = routerData?.stats?.blocked_count ?? (routerData?.devices?.filter((d) => d.is_blocked)?.length ?? 0);
-  const wifi24Active = routerData?.stats?.wifi_24g_active ?? true;
-  const wifi5Active = routerData?.stats?.wifi_5g_active ?? true;
+  const devices = Array.isArray(routerData?.devices) ? routerData.devices : [];
+  const connectedCount = devices.filter((d) => !d.is_blocked).length;
+  const blockedCount = routerData?.blocked_count !== undefined
+    ? routerData.blocked_count
+    : devices.filter((d) => d.is_blocked).length;
+  const wifi24Active = routerData?.wifi_2g?.enabled ?? true;
+  const wifi5Active = routerData?.wifi_5g?.enabled ?? true;
+  const wifiEnabled = wifi24Active || wifi5Active;
 
   return (
     <div className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900/90 to-slate-950 border border-slate-800/80 p-6 sm:p-8 shadow-2xl">

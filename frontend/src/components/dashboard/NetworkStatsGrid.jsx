@@ -6,13 +6,17 @@ import { formatSpeed } from '../../utils/formatters';
 
 export function NetworkStatsGrid() {
   const { routerData, setActiveModal } = useApp();
-  const gpon = routerData?.gpon || {};
-  const rxPower = gpon.rx_power || '-22.68 dBm';
-  const txPower = gpon.tx_power || '2.00 dBm';
-  const ping = routerData?.latency?.ping_dns || '21.1 ms';
+  const gpon = routerData?.optical_info || {};
+  const rxPower = gpon.rx_power || '-- dBm';
+  const txPower = gpon.tx_power || '-- dBm';
+  const healthLabel = gpon.health_status ? gpon.health_status.split(' ')[0] : 'Optimal';
+  const pingVal = routerData?.network_health?.ping_ms ?? routerData?.speedtest?.ping_ms;
+  const ping = pingVal !== undefined && pingVal !== null ? `${pingVal} ms` : '-- ms';
+  const isOnline = routerData?.network_health?.internet_online ?? true;
   const speed = routerData?.speedtest || { download_mbps: 0, upload_mbps: 0 };
   const starlink = routerData?.starlink || {};
-  const isStarlinkOnline = starlink.online || starlink.connected || false;
+  const isStarlinkOnline = Boolean(starlink.online || starlink.connected);
+  const obstruction = starlink.obstruction_percent !== undefined ? `${starlink.obstruction_percent}%` : '0.0% (Clear)';
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -29,7 +33,7 @@ export function NetworkStatsGrid() {
             </div>
           </div>
           <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/10 text-emerald-400 border border-emerald-500/25">
-            Sangat Baik
+            {healthLabel}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/60 font-mono text-[11px]">
@@ -56,8 +60,12 @@ export function NetworkStatsGrid() {
               <span className="text-[10px] text-slate-400 font-medium">Ping Cloudflare/Google</span>
             </div>
           </div>
-          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-sky-500/10 text-sky-400 border border-sky-500/25">
-            Online
+          <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${
+            isOnline
+              ? 'bg-sky-500/10 text-sky-400 border-sky-500/25'
+              : 'bg-rose-500/10 text-rose-400 border-rose-500/25'
+          }`}>
+            {isOnline ? 'Online' : 'RTO'}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/60 font-mono text-[11px]">

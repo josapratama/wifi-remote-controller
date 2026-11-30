@@ -53,6 +53,7 @@ eco_mode_file = os.path.join(DATA_DIR, "eco_mode.json")
 local_dns_file = os.path.join(DATA_DIR, "local_dns.json")
 vouchers_file = os.path.join(DATA_DIR, "guest_vouchers.json")
 webhooks_file = os.path.join(DATA_DIR, "webhooks_config.json")
+sessions_file = os.path.join(DATA_DIR, "sessions.json")
 
 # ==============================================================================
 # Secret Management (no credential is stored in source code)
@@ -248,6 +249,11 @@ def load_data():
     _replace_list(guest_vouchers, _read_json(vouchers_file, []))
     _replace_dict(webhook_config, _read_json(webhooks_file, webhook_config))
 
+    sessions_loaded = _read_json(sessions_file, {})
+    now = time.time()
+    valid_sessions = {sid: data for sid, data in sessions_loaded.items() if isinstance(data, dict) and data.get("expires_at", 0) > now}
+    _replace_dict(active_sessions, valid_sessions)
+
     if not speedtest_history:
         speedtest_history.append({
             "download_mbps": 25.5,
@@ -311,6 +317,10 @@ def save_vouchers():
 
 def save_webhooks():
     _write_json(webhooks_file, webhook_config)
+
+
+def save_sessions():
+    _write_json(sessions_file, active_sessions)
 
 
 # Initial load on import
@@ -386,8 +396,11 @@ def _public_user(user: dict) -> dict:
 
 def _purge_expired_sessions() -> None:
     now = time.time()
-    for sid in [s for s, v in active_sessions.items() if v.get("expires_at", 0) <= now]:
-        active_sessions.pop(sid, None)
+    expired = [s for s, v in active_sessions.items() if v.get("expires_at", 0) <= now]
+    if expired:
+        for sid in expired:
+            active_sessions.pop(sid, None)
+        save_sessions()
 
 
 def create_session(user: dict, request: Request) -> str:
@@ -401,6 +414,7 @@ def create_session(user: dict, request: Request) -> str:
         "ip": client_ip(request),
         "user_agent": (request.headers.get("user-agent") or "")[:120],
     }
+    save_sessions()
     return sid
 
 
@@ -412,6 +426,7 @@ def get_session(sid: Optional[str]) -> Optional[Dict[str, Any]]:
         return None
     if session.get("expires_at", 0) <= time.time():
         active_sessions.pop(sid, None)
+        save_sessions()
         return None
     return session
 
@@ -1061,6 +1076,7 @@ async def sso_logout_api(request: Request, response: Response):
     )
     session = active_sessions.pop(sid, None) if sid else None
     if session:
+        save_sessions()
         add_log("auth", f"Admin SSO logout: {session['user'].get('email')}", "slate", ip=client_ip(request))
     response.delete_cookie(SESSION_COOKIE, path="/")
     return {"ok": True, "message": "Berhasil logout dari SSO"}
@@ -1101,5 +1117,7 @@ async def revoke_other_sessions_api(request: Request, _admin: dict = Depends(req
     revoked = [sid for sid in list(active_sessions) if sid != current]
     for sid in revoked:
         active_sessions.pop(sid, None)
+    if revoked:
+        save_sessions()
     add_log("auth", f"Admin mengeluarkan {len(revoked)} sesi lain", "amber", ip=client_ip(request))
     return {"ok": True, "revoked": len(revoked), "message": f"{len(revoked)} sesi lain berhasil dikeluarkan"}

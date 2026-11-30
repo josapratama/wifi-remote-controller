@@ -92,5 +92,12 @@ export const advancedApi = {
   setOntAuth: (payload) => apiClient('/api/router/ont-auth', {
     method: 'POST',
     body: JSON.stringify(payload)
+  }),
+
+  // FUP Management
+  getFupStatus: () => apiClient('/api/fup/status'),
+  setFupLimit: (limitGb) => apiClient('/api/fup/config', {
+    method: 'POST',
+    body: JSON.stringify({ monthly_limit_gb: Number(limitGb) })
   })
 };

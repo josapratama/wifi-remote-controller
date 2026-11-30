@@ -36,6 +36,9 @@ export async function apiClient(endpoint, options = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
+    if (response.status === 401) {
+      window.dispatchEvent(new CustomEvent('auth_unauthorized'));
+    }
     if (response.status === 403 && (data.detail?.code === 'stepup_required' || data.code === 'stepup_required')) {
       window.dispatchEvent(new CustomEvent('stepup_required'));
     }

@@ -14,8 +14,8 @@ export function AppTrackerModal() {
     setIsLoading(true);
     try {
       const data = await routerApi.getAppActivity(selectedDevice?.mac || '');
-      if (Array.isArray(data?.logs)) setLogs(data.logs);
-      else if (Array.isArray(data)) setLogs(data);
+      const rawList = data?.recent_logs || data?.logs || data?.top_apps || (Array.isArray(data) ? data : []);
+      setLogs(Array.isArray(rawList) ? rawList : []);
     } catch (e) {
       console.warn('Failed to load app activity:', e);
     } finally {

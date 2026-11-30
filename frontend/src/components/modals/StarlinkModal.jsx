@@ -95,9 +95,11 @@ export function StarlinkModal() {
             <span>Rintangan (Sky)</span>
           </div>
           <span className="text-base font-black text-white font-mono">
-            {starlink.obstruction_percent ?? '0.0%'}
+            {starlink.obstruction_percent !== undefined ? `${starlink.obstruction_percent}%` : '--'}
           </span>
-          <span className="text-[10px] text-emerald-400 block mt-0.5">Langit Bersih</span>
+          <span className="text-[10px] text-emerald-400 block mt-0.5">
+            {starlink.obstruction_label || (isOnline ? 'Langit Bersih' : 'Standby')}
+          </span>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800">
@@ -106,9 +108,11 @@ export function StarlinkModal() {
             <span>Downlink Satelit</span>
           </div>
           <span className="text-base font-black text-white font-mono">
-            {starlink.downlink_mbps ? `${starlink.downlink_mbps} Mbps` : '150 - 220 Mbps'}
+            {starlink.downlink_mbps !== undefined ? `${starlink.downlink_mbps} Mbps` : '-- Mbps'}
           </span>
-          <span className="text-[10px] text-slate-400 block mt-0.5">High Speed LEO</span>
+          <span className="text-[10px] text-slate-400 block mt-0.5">
+            {isOnline ? 'High Speed LEO' : 'Standby'}
+          </span>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800">
@@ -117,9 +121,11 @@ export function StarlinkModal() {
             <span>Uplink Satelit</span>
           </div>
           <span className="text-base font-black text-white font-mono">
-            {starlink.uplink_mbps ? `${starlink.uplink_mbps} Mbps` : '20 - 35 Mbps'}
+            {starlink.uplink_mbps !== undefined ? `${starlink.uplink_mbps} Mbps` : '-- Mbps'}
           </span>
-          <span className="text-[10px] text-slate-400 block mt-0.5">Ku-Band Transmitter</span>
+          <span className="text-[10px] text-slate-400 block mt-0.5">
+            {isOnline ? 'Ku-Band Transmitter' : 'Standby'}
+          </span>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800">
@@ -128,20 +134,24 @@ export function StarlinkModal() {
             <span>Azimuth / Elevasi</span>
           </div>
           <span className="text-sm font-bold text-white font-mono">
-            {starlink.azimuth ? `${starlink.azimuth}° / ${starlink.elevation}°` : '172° Az / 64° El'}
+            {starlink.azimuth_deg !== undefined ? `${starlink.azimuth_deg}° Az / ${starlink.elevation_deg}° El` : '--'}
           </span>
-          <span className="text-[10px] text-slate-400 block mt-0.5">Optimal Orientation</span>
+          <span className="text-[10px] text-slate-400 block mt-0.5">
+            {isOnline ? 'Orientasi Optimal' : 'Standby'}
+          </span>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800">
           <div className="flex items-center gap-1.5 text-slate-400 text-[10px] font-bold uppercase mb-1">
             <RotateCw className="w-3.5 h-3.5 text-rose-400" />
-            <span>Ping Gateway</span>
+            <span>Ping Gateway POP</span>
           </div>
           <span className="text-base font-black text-white font-mono">
-            {starlink.pop_ping_ms ? `${starlink.pop_ping_ms} ms` : '32 - 45 ms'}
+            {starlink.pop_ping_ms !== undefined ? `${starlink.pop_ping_ms} ms` : '-- ms'}
           </span>
-          <span className="text-[10px] text-slate-400 block mt-0.5">Jakarta POP Ground</span>
+          <span className="text-[10px] text-slate-400 block mt-0.5">
+            {isOnline ? 'POP Ground Station' : 'Standby'}
+          </span>
         </div>
 
         <div className="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800">
@@ -150,9 +160,11 @@ export function StarlinkModal() {
             <span>Suhu Terminal</span>
           </div>
           <span className="text-base font-black text-white font-mono">
-            {starlink.temperature_c ? `${starlink.temperature_c} °C` : '38.4 °C'}
+            {starlink.dish_temp_c !== undefined ? `${starlink.dish_temp_c} °C` : '-- °C'}
           </span>
-          <span className="text-[10px] text-emerald-400 block mt-0.5">Suhu Dingin & Normal</span>
+          <span className="text-[10px] text-emerald-400 block mt-0.5">
+            {isOnline ? 'Suhu Normal' : 'Standby'}
+          </span>
         </div>
       </div>
 

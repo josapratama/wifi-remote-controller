@@ -16,23 +16,19 @@ export function AppProvider({ children }) {
   const [currentUser, setCurrentUser] = useState(null);
   const [isCheckingAuth, setIsCheckingAuth] = useState(true);
 
-  // Core Router & Agent State
+  // Core Router & Agent State (Real-time live telemetry from HG8145V5 & Pi)
   const [routerData, setRouterData] = useState({
     agent_online: false,
-    wifi_enabled: true,
     devices: [],
+    blocked_count: 0,
+    wifi_2g: null,
+    wifi_5g: null,
     isp_mode: 'indihome',
     starlink: null,
-    gpon: null,
-    latency: null,
+    optical_info: null,
+    network_health: null,
     speedtest: null,
-    lan_ports: [],
-    stats: {
-      connected_count: 0,
-      blocked_count: 0,
-      wifi_24g_active: true,
-      wifi_5g_active: true
-    }
+    lan_ports: []
   });
 
   const [isLoading, setIsLoading] = useState(false);
@@ -85,6 +81,12 @@ export function AppProvider({ children }) {
 
   // Initial check on mount
   useEffect(() => {
+    const handleUnauthorized = () => {
+      setIsAuthenticated(false);
+      setCurrentUser(null);
+    };
+    window.addEventListener('auth_unauthorized', handleUnauthorized);
+
     const initAuth = async () => {
       try {
         const me = await authApi.checkMe();
@@ -102,6 +104,10 @@ export function AppProvider({ children }) {
       }
     };
     initAuth();
+
+    return () => {
+      window.removeEventListener('auth_unauthorized', handleUnauthorized);
+    };
   }, [refreshData]);
 
   // Provider switcher
