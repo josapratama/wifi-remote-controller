@@ -1211,12 +1211,15 @@ async def get_public_connected_devices():
     devs = manager.latest_status.get("devices", [])
     safe_list = []
     for d in devs:
+        mac = d.get("mac", "")
+        meta = device_metadata.get(mac, {})
+        disp_name = meta.get("name") or d.get("custom_name") or d.get("hostname") or "Perangkat Tamu"
         safe_list.append({
-            "mac": d.get("mac", ""),
+            "mac": mac,
             "ip": d.get("ip", ""),
-            "name": d.get("custom_name") or d.get("hostname") or "Perangkat Tamu",
+            "name": disp_name,
             "is_blocked": d.get("is_blocked", False),
-            "group": d.get("group", "umum"),
+            "group": meta.get("group", d.get("group", "umum")),
         })
     return safe_list
 

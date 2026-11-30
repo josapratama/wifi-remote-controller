@@ -142,6 +142,33 @@ class HuaweiRouterController:
         self.last_optic_check = 0
         self.pending_block_sync: set[str] = set()
 
+        # Cache of known device hostnames and last IPs for persistent tracking
+        self.known_device_names: Dict[str, dict] = {}
+        self._load_cached_device_names()
+
+    def _load_cached_device_names(self):
+        """Pre-load known device hostnames so blocked or sleeping devices retain their identity."""
+        agent_dir = os.path.dirname(os.path.abspath(__file__))
+        for path in [
+            os.path.join(agent_dir, "activity_logs.json"),
+            "/home/ubuntu/wifi-home-agent/activity_logs.json",
+            "activity_logs.json"
+        ]:
+            if os.path.exists(path):
+                try:
+                    with open(path, "r", encoding="utf-8") as f:
+                        data = json.load(f)
+                    for mac, entry in data.get("devices", {}).items():
+                        mac_u = mac.strip().upper()
+                        if mac_u and entry.get("hostname"):
+                            self.known_device_names[mac_u] = {
+                                "hostname": entry.get("hostname"),
+                                "ip": entry.get("ip", "--")
+                            }
+                except Exception:
+                    pass
+                break
+
     def _detect_own_mac(self) -> str:
         """Detect local active MAC address."""
         try:
@@ -297,7 +324,11 @@ class HuaweiRouterController:
                 seen_macs.add(mac_clean)
 
                 clean_name = hostname.strip()
-                if not clean_name or clean_name == "--":
+                if clean_name and clean_name != "--":
+                    self.known_device_names[mac_clean] = {"hostname": clean_name, "ip": ip}
+                elif mac_clean in self.known_device_names and self.known_device_names[mac_clean].get("hostname"):
+                    clean_name = self.known_device_names[mac_clean]["hostname"]
+                else:
                     clean_name = f"Perangkat-{mac_clean[-5:].replace(':', '')}"
 
                 if "SSID5" in port.upper():
@@ -387,6 +418,40 @@ class HuaweiRouterController:
                         "signal_quality": signal_quality,
                         "signal_bars": bars,
                         "is_bandwidth_hog": False  # assigned below
+                    })
+
+            # Re-inject any blocked devices from router's wlanmacfilter that the modem disconnected/dropped from GetLanUserDevInfo
+            for blk_mac in list(self.blocked_macs):
+                if blk_mac and blk_mac not in seen_macs:
+                    seen_macs.add(blk_mac)
+                    cached_info = self.known_device_names.get(blk_mac, {})
+                    blk_hostname = cached_info.get("hostname")
+                    if not blk_hostname:
+                        for prev in getattr(self, "last_known_devices", []):
+                            if prev.get("mac") == blk_mac:
+                                blk_hostname = prev.get("hostname")
+                                break
+                    if not blk_hostname:
+                        blk_hostname = f"Perangkat-Diblokir-{blk_mac[-5:].replace(':', '')}"
+
+                    last_ip = cached_info.get("ip", "--")
+                    devices.append({
+                        "hostname": blk_hostname,
+                        "ip": last_ip if last_ip != "--" else "192.168.100.x",
+                        "mac": blk_mac,
+                        "band": "Wi-Fi (Diblokir)",
+                        "vendor": guess_vendor(blk_hostname, blk_mac),
+                        "status": "Offline (Diblokir)",
+                        "is_self": False,
+                        "is_blocked": True,
+                        "traffic_mb": 0.0,
+                        "speed_kbps": 0.0,
+                        "rx_rate": 0.0,
+                        "tx_rate": 0.0,
+                        "rssi": -90,
+                        "signal_quality": "Terputus",
+                        "signal_bars": 0,
+                        "is_bandwidth_hog": False
                     })
 
             if not devices and self.auto_mock:
