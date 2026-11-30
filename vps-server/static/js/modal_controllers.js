@@ -48,6 +48,45 @@ function openSpeedtestModal() {
         if (pingElem) pingElem.textContent = `${sp.ping_ms || 0} ms`;
         if (msgElem) msgElem.textContent = `ISP: ${sp.isp || 'PT Telkom Indonesia'} (${sp.timestamp || 'Terkini'})`;
     }
+
+    // Load trend history
+    loadSpeedtestTrends();
+}
+
+async function loadSpeedtestTrends() {
+    try {
+        const res = await fetch("/api/speedtest/trends");
+        if (!res.ok) return;
+        const data = await res.json();
+        const list = document.getElementById("speedtest-history-list");
+        const avg = document.getElementById("speedtest-avg-summary");
+
+        if (avg) {
+            avg.textContent = `Rata-rata: ${data.avg_download} Mbps ↓ • Ping ${data.avg_ping} ms`;
+        }
+
+        if (list && data.points) {
+            if (data.points.length === 0) {
+                list.innerHTML = `<div class="text-slate-500 py-2 text-center">Belum ada riwayat pengukuran tersimpan.</div>`;
+            } else {
+                list.innerHTML = data.points.slice(-10).reverse().map(p => `
+                    <div class="flex items-center justify-between p-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-slate-400">${p.time || '-'}</span>
+                            <span class="text-[9px] text-slate-500 truncate max-w-[80px]">${p.isp || ''}</span>
+                        </div>
+                        <div class="flex items-center gap-2">
+                            <span class="text-sky-400 font-bold">↓ ${p.download_mbps} Mbps</span>
+                            <span class="text-emerald-400">↑ ${p.upload_mbps} Mbps</span>
+                            <span class="text-amber-400 font-medium">${p.ping_ms}ms</span>
+                        </div>
+                    </div>
+                `).join("");
+            }
+        }
+    } catch (e) {
+        console.error("Speedtest trends error:", e);
+    }
 }
 
 /**
@@ -95,6 +134,7 @@ function triggerSpeedtest() {
             if (msg) msg.textContent = `Selesai! ISP: ${data.isp} (Diperbarui sekarang)`;
 
             showToast(`Speedtest Selesai: Download ${data.download_mbps} Mbps, Upload ${data.upload_mbps} Mbps!`, "success");
+            loadSpeedtestTrends();
             refreshData();
         } catch (err) {
             showToast(err.message, "error");
@@ -972,14 +1012,15 @@ function renderActivityModalData(data, devName) {
     const breakdownContainer = document.getElementById("act-modal-breakdown-list");
     if (breakdownContainer) {
         if (!data.app_breakdown || data.app_breakdown.length === 0) {
+            const isActive = curr && curr.id !== "standby";
             breakdownContainer.innerHTML = `
                 <div class="py-6 px-4 text-center rounded-2xl bg-slate-900/50 border border-slate-800/80 space-y-2">
                     <div class="w-10 h-10 mx-auto rounded-full bg-slate-800/80 text-slate-400 flex items-center justify-center text-base">
-                        <i class="fa-solid fa-moon"></i>
+                        <i class="${isActive ? 'fa-solid fa-cloud-arrow-down text-cyan-400 animate-pulse' : 'fa-solid fa-moon'}"></i>
                     </div>
-                    <div class="text-xs font-bold text-slate-300">Perangkat Sedang Siaga (Standby)</div>
+                    <div class="text-xs font-bold text-slate-300">${isActive ? 'Lalu Lintas Jaringan Aktif' : 'Perangkat Sedang Siaga (Standby)'}</div>
                     <p class="text-[11px] text-slate-500 max-w-sm mx-auto">
-                        Belum ada kueri DNS tercatat dari perangkat ini. Untuk mencatat nama aplikasi secara real-time per-detik, atur DNS pada perangkat atau DHCP router Huawei ke IP Raspberry Pi: <code class="text-cyan-400 font-mono font-bold bg-slate-950 px-1.5 py-0.5 rounded">192.168.100.184</code>.
+                        ${isActive ? 'Perangkat sedang terhubung dan mentransfer data. ' : ''}Untuk mencatat nama aplikasi secara real-time per-detik, atur DNS pada perangkat atau DHCP router Huawei ke IP Raspberry Pi: <code class="text-cyan-400 font-mono font-bold bg-slate-950 px-1.5 py-0.5 rounded">192.168.100.184</code>.
                     </p>
                 </div>
             `;
@@ -994,7 +1035,7 @@ function renderActivityModalData(data, devName) {
                                 <span class="text-[10px] text-slate-400">(${app.category})</span>
                             </div>
                             <div class="flex items-center gap-2 font-mono">
-                                <span class="text-slate-400 text-[10px]">${app.count} hits</span>
+                                <span class="text-slate-400 text-[10px]">${app.data_mb ? `<span class="text-sky-300 font-semibold">${app.data_mb} MB</span> &bull; ` : ''}${app.count} hits</span>
                                 <span class="font-bold text-white text-xs">${app.percentage}%</span>
                             </div>
                         </div>

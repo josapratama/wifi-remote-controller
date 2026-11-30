@@ -161,6 +161,7 @@ webhook_config: Dict[str, Any] = {
 }
 weekly_digest_sent_date: str = ""
 last_telemetry_time = 0
+last_speedtest_time = 0
 
 active_sessions: Dict[str, Dict[str, Any]] = {}
 
@@ -511,9 +512,24 @@ async def _send_agent_command(agent_manager, action: str, payload: dict) -> None
         print(f"Scheduler command '{action}' failed: {e}", flush=True)
 
 
+async def _run_background_speedtest(agent_manager):
+    try:
+        res = await agent_manager.send_command_to_agent("run_speedtest", {})
+        if isinstance(res, dict) and res.get("download_mbps"):
+            entry = dict(res)
+            entry["time"] = get_wib_now_str()
+            speedtest_history.insert(0, entry)
+            del speedtest_history[50:]
+            save_speedtest()
+            add_log("speedtest", f"Hasil Speedtest Otomatis (6 Jam): Download {res.get('download_mbps')} Mbps, Upload {res.get('upload_mbps')} Mbps, Ping {res.get('ping_ms')} ms", "emerald")
+            await agent_manager.broadcast_to_browsers()
+    except Exception as e:
+        print(f"Background speedtest error: {e}", flush=True)
+
+
 async def run_background_scheduler(agent_manager):
-    """Periodic worker: guest expiration, bedtime enforcement, grace period warnings, boost expiration & proactive optical watchdog."""
-    global last_telemetry_time, optical_alert_sent
+    """Periodic worker: guest expiration, bedtime enforcement, grace period warnings, boost expiration, speedtest & optical watchdog."""
+    global last_telemetry_time, optical_alert_sent, last_speedtest_time
     await asyncio.sleep(5)
     while True:
         try:
@@ -670,6 +686,12 @@ async def run_background_scheduler(agent_manager):
             if wib_time.weekday() == 0 and wib_time.hour == 7 and 0 <= wib_time.minute <= 5 and weekly_digest_sent_date != today_str:
                 weekly_digest_sent_date = today_str
                 await send_weekly_digest(agent_manager)
+
+            # --- 8. Automated Periodic Speedtest (Every 6 Hours) ---
+            if (now_ts - last_speedtest_time > 21600 or (not speedtest_history and last_speedtest_time == 0)) and agent_manager.active_agent:
+                last_speedtest_time = now_ts
+                add_log("speedtest", "Menjadwalkan uji kecepatan internet otomatis (Siklus 6 Jam)", "sky")
+                asyncio.create_task(_run_background_speedtest(agent_manager))
 
         except Exception as e:
             print(f"Scheduler worker error: {e}", flush=True)

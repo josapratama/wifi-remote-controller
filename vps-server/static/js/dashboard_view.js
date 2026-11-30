@@ -652,11 +652,11 @@ function renderDeviceCards(devices) {
         `;
 
         // 5. QoS Speed Limit Badge
-        const speedLimit = d.app_activity?.limits?.speed_limit_mbps || 0;
+        const speedLimit = d.app_activity?.speed_limit_mbps || d.app_activity?.limits?.speed_limit_mbps || d.speed_limit || 0;
         const qosBadge = speedLimit > 0 ? `
-            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center gap-1" title="Batas Kecepatan QoS Aktif">
+            <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center gap-1 shadow-xs" title="Batas Kecepatan Bandwidth QoS Aktif">
                 <i class="fa-solid fa-traffic-light text-amber-400"></i>
-                <span>Limit: ${speedLimit} Mbps</span>
+                <span>⚡ Limit: ${speedLimit} Mbps</span>
             </span>
         ` : "";
 
@@ -736,9 +736,45 @@ function renderDeviceCards(devices) {
             <div class="rounded-2xl border ${isSelf ? 'border-sky-500/40 bg-sky-500/[0.04]' : isBlocked ? 'border-rose-500/40 bg-rose-500/[0.04]' : 'border-slate-800 bg-slate-950/60'} p-4 space-y-3.5 transition hover:border-slate-700 shadow-sm">
                 <div class="flex items-start justify-between gap-3">
                     <div class="flex items-center gap-3">
-                        <div class="h-10 w-10 rounded-2xl ${isSelf ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30' : isBlocked ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-slate-800 text-slate-300 border border-slate-700'} flex items-center justify-center text-base shrink-0">
-                            <i class="fa-solid ${isSelf ? 'fa-shield-halved text-sky-400' : isBlocked ? 'fa-ban' : 'fa-mobile-screen'}"></i>
-                        </div>
+                        ${(() => {
+                            let iconCls = "fa-mobile-screen";
+                            let iconClr = "text-slate-300";
+                            const vLow = (d.vendor || "").toLowerCase();
+                            const dLow = (displayName || "").toLowerCase();
+                            if (isSelf) {
+                                iconCls = "fa-shield-halved";
+                                iconClr = "text-sky-400";
+                            } else if (isBlocked) {
+                                iconCls = "fa-ban";
+                                iconClr = "text-rose-400";
+                            } else if (vLow.includes("apple") || dLow.includes("iphone") || dLow.includes("ipad") || dLow.includes("mac")) {
+                                iconCls = dLow.includes("mac") ? "fa-laptop" : "fa-brands fa-apple";
+                                iconClr = "text-slate-100";
+                            } else if (vLow.includes("samsung") || dLow.includes("samsung") || dLow.includes("galaxy")) {
+                                iconCls = "fa-mobile-screen";
+                                iconClr = "text-indigo-400";
+                            } else if (vLow.includes("xiaomi") || dLow.includes("redmi") || dLow.includes("poco")) {
+                                iconCls = "fa-mobile";
+                                iconClr = "text-orange-400";
+                            } else if (vLow.includes("playstation") || dLow.includes("ps5") || dLow.includes("ps4")) {
+                                iconCls = "fa-gamepad";
+                                iconClr = "text-blue-400";
+                            } else if (vLow.includes("tv") || dLow.includes("smarttv") || dLow.includes("box")) {
+                                iconCls = "fa-tv";
+                                iconClr = "text-emerald-400";
+                            } else if (vLow.includes("camera") || vLow.includes("tapo") || dLow.includes("cam") || dLow.includes("cctv")) {
+                                iconCls = "fa-video";
+                                iconClr = "text-amber-400";
+                            } else if (vLow.includes("pc") || vLow.includes("intel") || vLow.includes("dell") || vLow.includes("hp") || dLow.includes("laptop") || dLow.includes("desktop")) {
+                                iconCls = "fa-laptop";
+                                iconClr = "text-sky-300";
+                            }
+                            return `
+                                <div class="h-10 w-10 rounded-2xl ${isSelf ? 'bg-sky-500/15 text-sky-400 border border-sky-500/30' : isBlocked ? 'bg-rose-500/10 text-rose-400 border border-rose-500/20' : 'bg-slate-800/80 border border-slate-700/80'} flex items-center justify-center text-base shrink-0 shadow-inner">
+                                    <i class="fa-solid ${iconCls} ${iconClr}"></i>
+                                </div>
+                            `;
+                        })()}
                         <div>
                             <div class="flex items-center gap-1.5 flex-wrap">
                                 <span class="font-bold text-white text-sm truncate max-w-[150px] sm:max-w-[190px]" title="${displayName}">

@@ -9,7 +9,7 @@ import time
 from typing import Callable, Dict, Optional, Set, Tuple
 
 try:
-    from scapy.all import ARP, DNS, DNSQR, DNSRR, Ether, IP, Raw, TCP, UDP, AsyncSniffer, conf, sendp
+    from scapy.all import ARP, DNS, DNSQR, DNSRR, Ether, IP, IPv6, Raw, TCP, UDP, AsyncSniffer, conf, sendp
     SCAPY_AVAILABLE = True
 except ImportError:
     SCAPY_AVAILABLE = False
@@ -30,6 +30,20 @@ def get_interface_mac(iface: str = "wlan0") -> str:
             with open(sysfs_path, "r", encoding="utf-8") as f:
                 return f.read().strip().upper()
     return ""
+
+
+def detect_active_interface(default_iface: str = "wlan0") -> str:
+    """Read Linux /proc/net/route to find the interface with default gateway (00000000)."""
+    try:
+        if os.path.exists("/proc/net/route"):
+            with open("/proc/net/route", "r", encoding="utf-8") as f:
+                for line in f.readlines()[1:]:
+                    fields = line.strip().split()
+                    if len(fields) >= 2 and fields[1] == "00000000":
+                        return fields[0]
+    except Exception:
+        pass
+    return default_iface
 
 
 def extract_tls_sni(payload: bytes) -> Optional[str]:
@@ -103,10 +117,10 @@ class TransparentInterceptor:
         router_ip: str = "192.168.100.1",
         event_callback: Optional[Callable[[str, str, str, float], None]] = None
     ):
-        self.iface = iface
+        self.iface = detect_active_interface(iface)
         self.router_ip = router_ip
         self.router_mac: str = ""
-        self.own_mac: str = get_interface_mac(iface)
+        self.own_mac: str = get_interface_mac(self.iface)
         self.own_ip: str = "192.168.100.184"
         self.event_callback = event_callback
 
@@ -127,6 +141,7 @@ class TransparentInterceptor:
 
         self.running = False
         self.arp_thread: Optional[threading.Thread] = None
+        self.gc_thread: Optional[threading.Thread] = None
         self.sniffer: Optional[AsyncSniffer] = None
 
     def setup_kernel_forwarding(self):
@@ -135,14 +150,20 @@ class TransparentInterceptor:
             # Enable IPv4 forwarding
             subprocess.run(["sudo", "sysctl", "-w", "net.ipv4.ip_forward=1"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
-            # Ensure iptables PREROUTING redirects DNS port 53 to local proxy
+            # Ensure iptables PREROUTING redirects DNS port 53 (UDP and TCP) to local proxy
+            for proto in ["udp", "tcp"]:
+                subprocess.run(
+                    ["sudo", "iptables", "-t", "nat", "-C", "PREROUTING", "-i", self.iface, "-p", proto, "--dport", "53", "-j", "REDIRECT", "--to-ports", "53"],
+                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                )
+                subprocess.run(
+                    ["sudo", "iptables", "-t", "nat", "-A", "PREROUTING", "-i", self.iface, "-p", proto, "--dport", "53", "-j", "REDIRECT", "--to-ports", "53"],
+                    check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
+                )
+
+            # Reject DoT (port 853) with TCP reset so Android/iOS devices fall back to standard DNS (port 53)
             subprocess.run(
-                ["sudo", "iptables", "-t", "nat", "-C", "PREROUTING", "-i", self.iface, "-p", "udp", "--dport", "53", "-j", "REDIRECT", "--to-ports", "53"],
-                check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-            )
-            # If not present, add it
-            subprocess.run(
-                ["sudo", "iptables", "-t", "nat", "-A", "PREROUTING", "-i", self.iface, "-p", "udp", "--dport", "53", "-j", "REDIRECT", "--to-ports", "53"],
+                ["sudo", "iptables", "-I", "FORWARD", "1", "-i", self.iface, "-p", "tcp", "--dport", "853", "-j", "REJECT", "--reject-with", "tcp-reset"],
                 check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
 
@@ -153,16 +174,16 @@ class TransparentInterceptor:
             )
 
             # Drop forwarded heavy RTSP/CCTV camera video streams to protect Wi-Fi airtime
-            subprocess.run(["sudo", "iptables", "-I", "FORWARD", "1", "-p", "tcp", "-m", "multiport", "--dports", "554,8554,37777", "-j", "DROP"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            subprocess.run(["sudo", "iptables", "-I", "FORWARD", "2", "-p", "udp", "-m", "multiport", "--dports", "554,8554,37777", "-j", "DROP"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["sudo", "iptables", "-I", "FORWARD", "2", "-p", "tcp", "-m", "multiport", "--dports", "554,8554,37777", "-j", "DROP"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            subprocess.run(["sudo", "iptables", "-I", "FORWARD", "3", "-p", "udp", "-m", "multiport", "--dports", "554,8554,37777", "-j", "DROP"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
             # Ensure FORWARD accepts forwarded packets
             subprocess.run(
-                ["sudo", "iptables", "-I", "FORWARD", "3", "-m", "state", "--state", "RELATED,ESTABLISHED", "-j", "ACCEPT"],
+                ["sudo", "iptables", "-I", "FORWARD", "4", "-m", "state", "--state", "RELATED,ESTABLISHED", "-j", "ACCEPT"],
                 check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
             subprocess.run(
-                ["sudo", "iptables", "-I", "FORWARD", "4", "-i", self.iface, "-o", self.iface, "-j", "ACCEPT"],
+                ["sudo", "iptables", "-I", "FORWARD", "5", "-i", self.iface, "-o", self.iface, "-j", "ACCEPT"],
                 check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
             )
             print("✅ [TransparentInterceptor] Kernel forwarding & iptables NAT aktif.", flush=True)
@@ -240,6 +261,34 @@ class TransparentInterceptor:
         except Exception:
             pass
 
+    def _gc_loop(self):
+        """Periodic background garbage collection to prevent memory leaks on Pi."""
+        while self.running:
+            try:
+                time.sleep(600)  # Every 10 minutes
+                now = time.time()
+                # 1. Prune domain hits older than 30 minutes
+                stale_hits = [k for k, t in list(self.recent_domain_hits.items()) if now - t > 1800]
+                for k in stale_hits:
+                    self.recent_domain_hits.pop(k, None)
+
+                # 2. Prune devices not seen in 24 hours
+                with self.lock:
+                    stale_devs = [m for m, info in list(self.target_devices.items()) if now - info.get("last_seen", 0) > 86400]
+                    for m in stale_devs:
+                        ip = self.target_devices.pop(m, {}).get("ip")
+                        if ip:
+                            self.ip_to_mac.pop(ip, None)
+                        self.bandwidth_buckets.pop(m, None)
+                        self.bandwidth_rates.pop(m, None)
+
+                # 3. Limit reverse DNS cache to 5,000 entries
+                if len(self.reverse_dns_cache) > 5000:
+                    for k in list(self.reverse_dns_cache.keys())[:1000]:
+                        self.reverse_dns_cache.pop(k, None)
+            except Exception:
+                pass
+
     def _arp_redirect_loop(self):
         """Background thread sending periodic ARP redirections for registered devices."""
         conf.verb = 0
@@ -266,17 +315,19 @@ class TransparentInterceptor:
                             pass
             except Exception:
                 pass
-            time.sleep(6.0)
+            time.sleep(2.5)
 
     def _packet_callback(self, pkt):
         """Inspect packets on wlan0 for authentic app domains and bandwidth measurement."""
         try:
             now = time.time()
-            if not pkt.haslayer(IP):
+            is_ipv4 = pkt.haslayer(IP)
+            is_ipv6 = pkt.haslayer(IPv6) if SCAPY_AVAILABLE else False
+            if not is_ipv4 and not is_ipv6:
                 return
 
-            ip_src = pkt[IP].src
-            ip_dst = pkt[IP].dst
+            ip_src = pkt[IP].src if is_ipv4 else str(pkt[IPv6].src)
+            ip_dst = pkt[IP].dst if is_ipv4 else str(pkt[IPv6].dst)
             pkt_len = len(pkt)
 
             # Determine client MAC and traffic direction
@@ -291,9 +342,13 @@ class TransparentInterceptor:
                 is_upload = False
             elif pkt.haslayer(Ether):
                 src_mac = pkt[Ether].src.upper()
+                dst_mac = pkt[Ether].dst.upper()
                 if src_mac in self.target_devices:
                     client_mac = src_mac
                     is_upload = True
+                elif dst_mac in self.target_devices:
+                    client_mac = dst_mac
+                    is_upload = False
 
             # Track real-time bandwidth (bytes per second)
             if client_mac:
@@ -407,6 +462,10 @@ class TransparentInterceptor:
         # Start periodic ARP redirection thread
         self.arp_thread = threading.Thread(target=self._arp_redirect_loop, daemon=True, name="ArpRedirector")
         self.arp_thread.start()
+
+        # Start periodic memory garbage collection thread
+        self.gc_thread = threading.Thread(target=self._gc_loop, daemon=True, name="MemoryGC")
+        self.gc_thread.start()
 
         # Start Async packet sniffer on wlan0
         try:

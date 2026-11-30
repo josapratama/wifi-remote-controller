@@ -311,6 +311,17 @@ async def run_speedtest_api(payload: dict):
 async def get_speedtest_history():
     return speedtest_history
 
+@router_service_router.get("/api/speedtest/trends")
+async def get_speedtest_trends():
+    """Returns chronological speedtest measurements for historical trend analysis."""
+    points = list(reversed(speedtest_history[:20]))
+    return {
+        "points": points,
+        "avg_download": round(sum(p.get("download_mbps", 0) for p in points) / max(len(points), 1), 1),
+        "avg_upload": round(sum(p.get("upload_mbps", 0) for p in points) / max(len(points), 1), 1),
+        "avg_ping": round(sum(p.get("ping_ms", 0) for p in points) / max(len(points), 1), 1),
+    }
+
 # Wi-Fi Channel Analysis Endpoints
 @router_service_router.get("/api/wifi/channel-analysis")
 async def get_channel_analysis():

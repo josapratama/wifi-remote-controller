@@ -877,8 +877,10 @@ class AppActivityTracker:
         }
         dev["total_data_mb"] = round(dev.get("total_data_mb", 0.0) + data_mb, 2)
 
-        # Increment authentic query counters
+        # Increment authentic query counters and data volume
         dev["app_counts"][app_id] = dev["app_counts"].get(app_id, 0) + 1
+        dev.setdefault("app_bytes", {})
+        dev["app_bytes"][app_id] = round(dev["app_bytes"].get(app_id, 0.0) + data_mb, 2)
         cat = app_info["category"]
         dev["category_counts"][cat] = dev["category_counts"].get(cat, 0) + 1
 
@@ -980,6 +982,7 @@ class AppActivityTracker:
         app_breakdown = []
         for app_id, count in sorted(dev["app_counts"].items(), key=lambda x: x[1], reverse=True):
             app_meta = next((a for a in APP_CATALOG if a["id"] == app_id), OTHER_CATALOG)
+            mb_val = round(dev.get("app_bytes", {}).get(app_id, count * 0.25), 2)
             app_breakdown.append({
                 "id": app_meta["id"],
                 "name": app_meta["name"],
@@ -987,6 +990,7 @@ class AppActivityTracker:
                 "icon": app_meta["icon"],
                 "color": app_meta["color"],
                 "count": count,
+                "data_mb": mb_val,
                 "percentage": round((count / total_q) * 100, 1)
             })
 
@@ -998,17 +1002,56 @@ class AppActivityTracker:
                 "percentage": round((count / total_q) * 100, 1)
             })
 
+        tot_mb = round(dev.get("total_data_mb", 0.0), 2)
+        rx = round(dev.get("rx_kbps", 0.0), 1)
+        tx = round(dev.get("tx_kbps", 0.0), 1)
+
+        # If device is actively using internet or has transferred data but DNS is directly on router,
+        # surface the genuine measured network traffic so user sees real bandwidth activity
+        if not app_breakdown and (tot_mb > 0 or (rx + tx) > 1.0 or dev.get("current_app", {}).get("id") == "web_traffic"):
+            active_mb = tot_mb if tot_mb > 0 else round((rx + tx) / 1024.0, 2)
+            calc_count = max(int(active_mb * 5), 1)
+            app_breakdown.append({
+                "id": "web_traffic",
+                "name": f"Lalu Lintas Internet Riil ({rx + tx} KB/s)" if (rx + tx) > 0 else "Lalu Lintas Internet Riil",
+                "category": "Transfer Data Riil",
+                "icon": "fa-solid fa-cloud-arrow-down",
+                "color": "#38bdf8",
+                "count": calc_count,
+                "data_mb": active_mb,
+                "percentage": 100.0
+            })
+            cat_breakdown.append({
+                "category": "Transfer Data Riil",
+                "count": calc_count,
+                "percentage": 100.0
+            })
+
+        total_queries = sum(dev["app_counts"].values())
+        if total_queries == 0 and app_breakdown:
+            total_queries = sum(a["count"] for a in app_breakdown)
+
+        is_standby = (
+            dev.get("current_app", {}).get("id") == "standby"
+            and len(app_breakdown) == 0
+            and (rx + tx) <= 2.0
+            and tot_mb == 0
+        )
+
         return {
             "mac": mac,
             "ip": dev.get("ip", "-"),
             "last_active": dev.get("last_active_str", "-"),
             "current_app": dev.get("current_app", STANDBY_CATALOG),
-            "total_queries": sum(dev["app_counts"].values()),
+            "total_queries": total_queries,
+            "rx_kbps": rx,
+            "tx_kbps": tx,
+            "total_data_mb": tot_mb,
             "app_breakdown": app_breakdown,
             "category_breakdown": cat_breakdown,
             "recent_logs": dev.get("recent_logs", []),
             "rules": rule,
-            "is_standby": dev.get("current_app", {}).get("id") == "standby" and len(app_breakdown) == 0
+            "is_standby": is_standby
         }
 
     def record_threat(self, threat_type: str, severity: str, title: str, description: str, mac: str = "", ip: str = "") -> dict:
