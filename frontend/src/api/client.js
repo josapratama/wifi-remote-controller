@@ -19,14 +19,18 @@ export async function apiClient(endpoint, options = {}) {
   const { ssoToken, stepupToken } = getAuthTokens();
   const headers = {
     'Content-Type': 'application/json',
-    ...(ssoToken ? { 'X-SSO-Token': ssoToken } : {}),
+    ...(ssoToken ? {
+      'X-Session-Token': ssoToken,
+      'Authorization': `Bearer ${ssoToken}`
+    } : {}),
     ...(stepupToken ? { 'X-StepUp-Token': stepupToken } : {}),
     ...(options.headers || {})
   };
 
   const response = await fetch(endpoint, {
     ...options,
-    headers
+    headers,
+    credentials: 'include' // Sends cookies automatically
   });
 
   const data = await response.json().catch(() => ({}));
@@ -40,3 +44,32 @@ export async function apiClient(endpoint, options = {}) {
 
   return data;
 }
+
+export const authApi = {
+  checkMe: async () => {
+    const { ssoToken } = getAuthTokens();
+    const url = ssoToken ? `/api/auth/sso/me?token=${encodeURIComponent(ssoToken)}` : '/api/auth/sso/me';
+    return apiClient(url);
+  },
+
+  directLogin: async (identifier, password, totpCode = '') => {
+    return apiClient('/api/auth/sso/direct-login', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, password, totpCode })
+    });
+  },
+
+  getSsoUrl: async () => {
+    return apiClient('/api/auth/sso/url');
+  },
+
+  logout: async () => {
+    try {
+      await apiClient('/api/auth/sso/logout', { method: 'POST' });
+    } finally {
+      setSsoToken('');
+      localStorage.removeItem('sso_user');
+      sessionStorage.clear();
+    }
+  }
+};

@@ -1,7 +1,8 @@
 // frontend/src/hooks/useWebSocket.js
 import { useEffect, useRef, useState, useCallback } from 'react';
+import { getAuthTokens } from '../api/client';
 
-export function useWebSocket(onMessage, onStatusChange) {
+export function useWebSocket(onMessage, onStatusChange, enabled = true) {
   const [isConnected, setIsConnected] = useState(false);
   const wsRef = useRef(null);
   const reconnectTimeoutRef = useRef(null);
@@ -12,12 +13,15 @@ export function useWebSocket(onMessage, onStatusChange) {
   onStatusChangeRef.current = onStatusChange;
 
   const connect = useCallback(() => {
+    if (!enabled) return;
     if (wsRef.current && (wsRef.current.readyState === WebSocket.OPEN || wsRef.current.readyState === WebSocket.CONNECTING)) {
       return;
     }
 
+    const { ssoToken } = getAuthTokens();
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${protocol}//${window.location.host}/ws/browser`;
+    const query = ssoToken ? `?token=${encodeURIComponent(ssoToken)}` : '';
+    const wsUrl = `${protocol}//${window.location.host}/ws/client${query}`;
 
     try {
       const ws = new WebSocket(wsUrl);
@@ -41,7 +45,9 @@ export function useWebSocket(onMessage, onStatusChange) {
         setIsConnected(false);
         if (onStatusChangeRef.current) onStatusChangeRef.current(false);
         wsRef.current = null;
-        reconnectTimeoutRef.current = setTimeout(connect, 3000);
+        if (enabled) {
+          reconnectTimeoutRef.current = setTimeout(connect, 3000);
+        }
       };
 
       ws.onerror = () => {
@@ -49,17 +55,21 @@ export function useWebSocket(onMessage, onStatusChange) {
       };
     } catch (e) {
       console.error('WS connection error:', e);
-      reconnectTimeoutRef.current = setTimeout(connect, 3000);
+      if (enabled) {
+        reconnectTimeoutRef.current = setTimeout(connect, 3000);
+      }
     }
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
-    connect();
+    if (enabled) {
+      connect();
+    }
     return () => {
       if (reconnectTimeoutRef.current) clearTimeout(reconnectTimeoutRef.current);
       if (wsRef.current) wsRef.current.close();
     };
-  }, [connect]);
+  }, [enabled, connect]);
 
   const send = useCallback((payload) => {
     if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {

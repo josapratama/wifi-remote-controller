@@ -4,13 +4,18 @@ import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
 import { routerApi } from '../api/routerApi';
 import { ispApi } from '../api/ispApi';
-import { getAuthTokens, setSsoToken } from '../api/client';
+import { authApi } from '../api/client';
 
 const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
   const { toasts, showToast, removeToast } = useToast();
   
+  // Auth state
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [currentUser, setCurrentUser] = useState(null);
+  const [isCheckingAuth, setIsCheckingAuth] = useState(true);
+
   // Core Router & Agent State
   const [routerData, setRouterData] = useState({
     agent_online: false,
@@ -30,13 +35,11 @@ export function AppProvider({ children }) {
     }
   });
 
-  const [isLoading, setIsLoading] = useState(true);
-  const [activeModal, setActiveModal] = useState(null); // 'starlink' | 'voucher' | 'deviceDetail' | 'speedtest' | 'tracker' | 'stepup'
+  const [isLoading, setIsLoading] = useState(false);
+  const [activeModal, setActiveModal] = useState(null);
   const [selectedDevice, setSelectedDevice] = useState(null);
-  const [isAuthenticated, setIsAuthenticated] = useState(true);
-  const [stepUpAction, setStepUpAction] = useState(null);
 
-  // Parse WebSocket messages from /ws/browser
+  // WebSocket message receiver
   const handleWsMessage = useCallback((msg) => {
     if (msg.type === 'status_update' && msg.data) {
       setRouterData((prev) => ({
@@ -49,9 +52,9 @@ export function AppProvider({ children }) {
     }
   }, [showToast]);
 
-  const { isConnected: isWsConnected, send: sendWs } = useWebSocket(handleWsMessage);
+  const { isConnected: isWsConnected } = useWebSocket(handleWsMessage, null, isAuthenticated);
 
-  // Fetch initial data
+  // Fetch /api/status from backend
   const refreshData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -67,18 +70,35 @@ export function AppProvider({ children }) {
       if (err.status === 401) {
         setIsAuthenticated(false);
       } else {
-        console.warn('Initial fetch error:', err.message);
+        console.warn('Status fetch error:', err.message);
       }
     } finally {
       setIsLoading(false);
     }
   }, []);
 
+  // Initial check on mount
   useEffect(() => {
-    refreshData();
+    const initAuth = async () => {
+      try {
+        const me = await authApi.checkMe();
+        if (me && me.authenticated) {
+          setIsAuthenticated(true);
+          setCurrentUser(me.user || null);
+          refreshData();
+        } else {
+          setIsAuthenticated(false);
+        }
+      } catch (err) {
+        setIsAuthenticated(false);
+      } finally {
+        setIsCheckingAuth(false);
+      }
+    };
+    initAuth();
   }, [refreshData]);
 
-  // Provider mode switcher
+  // Provider switcher
   const changeIspMode = useCallback(async (mode) => {
     try {
       showToast(`Mengalihkan provider ke ${mode.toUpperCase()}...`, 'info');
@@ -91,15 +111,15 @@ export function AppProvider({ children }) {
     }
   }, [showToast, refreshData]);
 
-  // Device blocking & unblocking
+  // Block/unblock toggle
   const toggleBlockDevice = useCallback(async (mac, currentBlocked) => {
     try {
       if (currentBlocked) {
-        showToast(`Membuka blokir perangkat ${mac}...`, 'info');
+        showToast(`Membuka blokir ${mac}...`, 'info');
         await routerApi.unblockDevice(mac);
-        showToast(`Blokir perangkat ${mac} berhasil dibuka!`, 'emerald');
+        showToast(`Blokir ${mac} berhasil dibuka!`, 'emerald');
       } else {
-        showToast(`Memblokir perangkat ${mac}...`, 'warning');
+        showToast(`Memblokir ${mac}...`, 'warning');
         await routerApi.blockDevice(mac);
         showToast(`Perangkat ${mac} berhasil diblokir!`, 'rose');
       }
@@ -126,6 +146,18 @@ export function AppProvider({ children }) {
     }
   }, [routerData.wifi_enabled, showToast, refreshData]);
 
+  // Logout handler
+  const handleLogout = useCallback(async () => {
+    if (!window.confirm('Keluar dari sesi administrator?')) return;
+    try {
+      await authApi.logout();
+    } finally {
+      setIsAuthenticated(false);
+      setCurrentUser(null);
+      showToast('Berhasil keluar.', 'info');
+    }
+  }, [showToast]);
+
   const value = {
     routerData,
     isLoading,
@@ -139,12 +171,13 @@ export function AppProvider({ children }) {
     setSelectedDevice,
     isAuthenticated,
     setIsAuthenticated,
-    stepUpAction,
-    setStepUpAction,
+    currentUser,
+    isCheckingAuth,
     refreshData,
     changeIspMode,
     toggleBlockDevice,
-    toggleAllWifi
+    toggleAllWifi,
+    handleLogout
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

@@ -1,5 +1,6 @@
 // frontend/src/App.jsx
 import React from 'react';
+import { useApp } from './context/AppContext';
 import { Header } from './components/layout/Header';
 import { DualIspRibbon } from './components/layout/DualIspRibbon';
 import { QuickToolsNav } from './components/layout/QuickToolsNav';
@@ -12,8 +13,35 @@ import { DeviceDetailModal } from './components/devices/DeviceDetailModal';
 import { SpeedtestModal } from './components/modals/SpeedtestModal';
 import { AppTrackerModal } from './components/modals/AppTrackerModal';
 import { ToastContainer } from './components/common/ToastContainer';
+import { AuthGate } from './components/auth/AuthGate';
+import { RotateCw } from 'lucide-react';
 
 export function App() {
+  const { isAuthenticated, isCheckingAuth } = useApp();
+
+  // 1. Loading screen while verifying SSO session
+  if (isCheckingAuth) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex flex-col items-center justify-center gap-3">
+        <RotateCw className="w-8 h-8 text-sky-500 animate-spin" />
+        <span className="text-xs font-mono text-slate-400 tracking-wider uppercase">
+          Memeriksa Sesi Keamanan Cloud...
+        </span>
+      </div>
+    );
+  }
+
+  // 2. Unauthenticated: Render AuthGate (SSO Login / Password / Voucher)
+  if (!isAuthenticated) {
+    return (
+      <>
+        <AuthGate />
+        <ToastContainer />
+      </>
+    );
+  }
+
+  // 3. Authenticated: Render Full Dashboard
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-sky-500/30 selection:text-sky-200">
       {/* 1. Sticky Navigation Header */}
