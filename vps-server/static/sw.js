@@ -1,5 +1,5 @@
 // Simple Service Worker for PWA Offline Shell & Fast Caching
-const CACHE_NAME = "wifi-control-v2";
+const CACHE_NAME = "wifi-control-v3";
 const ASSETS_TO_CACHE = [
   "/",
   "/static/index.html",

@@ -2322,5 +2322,14 @@ async function triggerStarlinkReboot() {
     }
 }
 
+// Explicit Window Bindings for Starlink & ISP Controls
+window.openStarlinkModal = openStarlinkModal;
+window.closeStarlinkModal = closeStarlinkModal;
+window.setIspProviderMode = setIspProviderMode;
+window.triggerStarlinkStow = triggerStarlinkStow;
+window.triggerStarlinkUnstow = triggerStarlinkUnstow;
+window.triggerStarlinkReboot = triggerStarlinkReboot;
+
+
 
 
