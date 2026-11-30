@@ -33,7 +33,7 @@ export function NotificationSettingsModal() {
     setIsSaving(true);
     try {
       showToast('Menyimpan konfigurasi Telegram Bot...', 'info');
-      await advancedApi.saveTelegramConfig({ bot_token: botToken, chat_id: chatId });
+      await advancedApi.saveTelegramConfig({ bot_token: botToken, chat_id: chatId, enabled: true });
       showToast('Konfigurasi Telegram disimpan!', 'success');
     } catch (err) {
       showToast(`Gagal: ${err.message}`, 'rose');

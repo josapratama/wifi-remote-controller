@@ -16,7 +16,7 @@ export const advancedApi = {
   }),
 
   // Rogue AP & Threats
-  scanRogueAps: () => apiClient('/api/rogue-ap/scan', {
+  scanRogueAps: () => apiClient('/api/security/scan-rogue', {
     method: 'POST',
     body: JSON.stringify({})
   }).catch(() => ({ aps: [] })),
@@ -37,11 +37,11 @@ export const advancedApi = {
 
   // Notifications (Telegram & Webhook)
   getTelegramConfig: () => apiClient('/api/telegram/config'),
-  saveTelegramConfig: (cfg) => apiClient('/api/telegram/config', {
+  saveTelegramConfig: (cfg) => apiClient('/api/telegram/save', {
     method: 'POST',
     body: JSON.stringify(cfg)
   }),
-  testTelegram: () => apiClient('/api/telegram/test', {
+  testTelegram: () => apiClient('/api/telegram/test-alert', {
     method: 'POST',
     body: JSON.stringify({})
   }),
@@ -60,7 +60,7 @@ export const advancedApi = {
   getLedStatus: () => apiClient('/api/router/led-indicator'),
   setLedStatus: (enable) => apiClient('/api/router/led-indicator', {
     method: 'POST',
-    body: JSON.stringify({ enable })
+    body: JSON.stringify({ enabled: Boolean(enable) })
   }),
 
   // Advanced Router Features
@@ -69,9 +69,8 @@ export const advancedApi = {
     method: 'POST',
     body: JSON.stringify(mapping)
   }),
-  deletePortMapping: (port) => apiClient('/api/router/port-mappings', {
-    method: 'DELETE',
-    body: JSON.stringify({ port })
+  deletePortMapping: (domain) => apiClient(`/api/router/port-mappings?domain=${encodeURIComponent(domain)}`, {
+    method: 'DELETE'
   }),
 
   getDmz: () => apiClient('/api/router/dmz'),
@@ -85,9 +84,8 @@ export const advancedApi = {
     method: 'POST',
     body: JSON.stringify(entry)
   }),
-  deleteDhcpStatic: (mac) => apiClient('/api/router/dhcp-static', {
-    method: 'DELETE',
-    body: JSON.stringify({ mac })
+  deleteDhcpStatic: (domain) => apiClient(`/api/router/dhcp-static?domain=${encodeURIComponent(domain)}`, {
+    method: 'DELETE'
   }),
 
   getOntAuth: () => apiClient('/api/router/ont-auth'),

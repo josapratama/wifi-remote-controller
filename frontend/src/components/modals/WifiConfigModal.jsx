@@ -29,13 +29,14 @@ export function WifiConfigModal() {
     setIsSaving(true);
     try {
       showToast('Menerapkan konfigurasi Wi-Fi ke modem Huawei...', 'info');
-      await advancedApi.setWifiConfig({
-        ssid_24: ssid24,
-        password_24: pass24,
-        ssid_5: ssid5,
-        password_5: pass5,
-        hide_ssid: hideSsid
-      });
+      if (ssid24 && ssid5 && ssid24 === ssid5) {
+        await advancedApi.setWifiConfig({ band: 'BOTH', ssid: ssid24, password: pass24 });
+      } else {
+        const promises = [];
+        if (ssid24) promises.push(advancedApi.setWifiConfig({ band: '2G', ssid: ssid24, password: pass24 }));
+        if (ssid5) promises.push(advancedApi.setWifiConfig({ band: '5G', ssid: ssid5, password: pass5 }));
+        await Promise.all(promises);
+      }
       showToast('Konfigurasi Wi-Fi berhasil diperbarui!', 'success');
       setActiveModal(null);
       refreshData();

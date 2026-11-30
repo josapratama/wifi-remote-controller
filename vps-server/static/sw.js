@@ -1,18 +1,7 @@
-// Simple Service Worker for PWA Offline Shell & Fast Caching
-const CACHE_NAME = "wifi-control-v3";
-const ASSETS_TO_CACHE = [
-  "/",
-  "/static/index.html",
-  "https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css",
-  "https://cdn.tailwindcss.com"
-];
+// Service Worker for Huawei Cloud Wi-Fi & Starlink Controller (PWA)
+const CACHE_NAME = "wifi-control-v4";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(ASSETS_TO_CACHE).catch(() => {});
-    })
-  );
   self.skipWaiting();
 });
 
@@ -32,9 +21,32 @@ self.addEventListener("fetch", (event) => {
   if (event.request.url.includes("/api/") || event.request.url.includes("/ws/")) {
     return;
   }
+
+  // Network-First for HTML documents to always deliver the newest React build
+  if (event.request.mode === "navigate" || event.request.destination === "document") {
+    event.respondWith(
+      fetch(event.request)
+        .then((response) => {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+          return response;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+
+  // Cache-First for versioned / hashed static assets
   event.respondWith(
-    fetch(event.request).catch(() => {
-      return caches.match(event.request);
+    caches.match(event.request).then((cached) => {
+      if (cached) return cached;
+      return fetch(event.request).then((response) => {
+        if (response.status === 200) {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      });
     })
   );
 });

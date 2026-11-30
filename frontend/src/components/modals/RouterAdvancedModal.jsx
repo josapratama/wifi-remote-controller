@@ -28,11 +28,12 @@ export function RouterAdvancedModal() {
   // ONT state
   const [loid, setLoid] = useState('');
   const [ontPassword, setOntPassword] = useState('');
+  const [confirmationText, setConfirmationText] = useState('');
 
   useEffect(() => {
     if (activeModal === 'routerAdvanced') {
       advancedApi.getPortMappings().then((d) => { if (Array.isArray(d)) setPorts(d); }).catch(() => {});
-      advancedApi.getDmz().then((d) => { if (d) { setDmzHost(d.host || ''); setDmzEnabled(d.enabled || false); } }).catch(() => {});
+      advancedApi.getDmz().then((d) => { if (d) { setDmzHost(d.host_ip || d.host || ''); setDmzEnabled(d.enabled || false); } }).catch(() => {});
       advancedApi.getDhcpStatic().then((d) => { if (Array.isArray(d)) setDhcpList(d); }).catch(() => {});
       advancedApi.getOntAuth().then((d) => { if (d) { setLoid(d.loid || ''); setOntPassword(d.password || ''); } }).catch(() => {});
     }
@@ -50,8 +51,20 @@ export function RouterAdvancedModal() {
         protocol: 'TCP/UDP'
       });
       showToast('Port Forwarding berhasil ditambahkan!', 'success');
-      advancedApi.getPortMappings().then(setPorts);
+      advancedApi.getPortMappings().then((d) => { if (Array.isArray(d)) setPorts(d); });
       setNewPortName(''); setNewInternalIp(''); setNewInternalPort(''); setNewExternalPort('');
+    } catch (err) {
+      showToast(`Gagal: ${err.message}`, 'rose');
+    }
+  };
+
+  const handleDeletePort = async (domain) => {
+    if (!window.confirm(`Hapus aturan port forwarding "${domain}"?`)) return;
+    try {
+      showToast('Menghapus Port Forwarding...', 'info');
+      await advancedApi.deletePortMapping(domain);
+      showToast('Port Forwarding berhasil dihapus!', 'success');
+      advancedApi.getPortMappings().then((d) => { if (Array.isArray(d)) setPorts(d); });
     } catch (err) {
       showToast(`Gagal: ${err.message}`, 'rose');
     }
@@ -60,7 +73,7 @@ export function RouterAdvancedModal() {
   const handleSaveDmz = async () => {
     try {
       showToast('Menyimpan konfigurasi DMZ...', 'info');
-      await advancedApi.setDmz({ host: dmzHost, enabled: dmzEnabled });
+      await advancedApi.setDmz({ host_ip: dmzHost, enabled: dmzEnabled });
       showToast('Konfigurasi DMZ berhasil disimpan!', 'success');
     } catch (err) {
       showToast(`Gagal: ${err.message}`, 'rose');
@@ -73,19 +86,36 @@ export function RouterAdvancedModal() {
       showToast('Menyimpan Static DHCP IP...', 'info');
       await advancedApi.addDhcpStatic({ ip: newDhcpIp, mac: newDhcpMac });
       showToast('Static IP binding berhasil!', 'success');
-      advancedApi.getDhcpStatic().then(setDhcpList);
+      advancedApi.getDhcpStatic().then((d) => { if (Array.isArray(d)) setDhcpList(d); });
       setNewDhcpIp(''); setNewDhcpMac('');
     } catch (err) {
       showToast(`Gagal: ${err.message}`, 'rose');
     }
   };
 
+  const handleDeleteDhcp = async (domain) => {
+    if (!window.confirm(`Hapus reservasi DHCP "${domain}"?`)) return;
+    try {
+      showToast('Menghapus reservasi DHCP...', 'info');
+      await advancedApi.deleteDhcpStatic(domain);
+      showToast('Reservasi DHCP berhasil dihapus!', 'success');
+      advancedApi.getDhcpStatic().then((d) => { if (Array.isArray(d)) setDhcpList(d); });
+    } catch (err) {
+      showToast(`Gagal: ${err.message}`, 'rose');
+    }
+  };
+
   const handleSaveOnt = async () => {
+    if (confirmationText.trim() !== 'SAYA PAHAM RESIKO') {
+      showToast('Ketik persis "SAYA PAHAM RESIKO" untuk konfirmasi perubahan ONT.', 'rose');
+      return;
+    }
     if (!window.confirm('Simpan kredensial ONT LOID? Koneksi optik GPON modem akan merestart otentikasi.')) return;
     try {
       showToast('Menyimpan kredensial ONT ke modem...', 'info');
-      await advancedApi.setOntAuth({ loid, password: ontPassword });
+      await advancedApi.setOntAuth({ loid, password: ontPassword, confirmation_text: confirmationText.trim() });
       showToast('Kredensial ONT LOID berhasil diperbarui!', 'success');
+      setConfirmationText('');
     } catch (err) {
       showToast(`Gagal: ${err.message}`, 'rose');
     }
@@ -162,11 +192,23 @@ export function RouterAdvancedModal() {
           </form>
 
           <div className="space-y-1.5 max-h-44 overflow-y-auto">
-            {ports.map((p, idx) => (
-              <div key={idx} className="p-2.5 rounded-xl bg-slate-950/40 border border-slate-800 flex items-center justify-between text-xs font-mono">
-                <span>{p.name || 'Rule'}: {p.internal_ip}:{p.internal_port} &rarr; Port {p.external_port}</span>
-              </div>
-            ))}
+            {ports.length === 0 ? (
+              <div className="text-center py-4 text-xs text-slate-500">Belum ada port forwarding yang terdaftar.</div>
+            ) : (
+              ports.map((p, idx) => (
+                <div key={idx} className="p-2.5 rounded-xl bg-slate-950/40 border border-slate-800 flex items-center justify-between text-xs font-mono">
+                  <span>{p.name || 'Rule'}: {p.internal_ip}:{p.internal_port} &rarr; Port {p.external_port}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeletePort(p.domain || p.name || `${p.external_port}`)}
+                    className="p-1 text-slate-400 hover:text-rose-400 transition"
+                    title="Hapus Rule"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))
+            )}
           </div>
         </div>
       )}
@@ -221,12 +263,47 @@ export function RouterAdvancedModal() {
               <Plus className="w-3.5 h-3.5" /> Tambah Static IP Binding
             </button>
           </form>
+
+          <div className="space-y-1.5 max-h-44 overflow-y-auto">
+            {dhcpList.length === 0 ? (
+              <div className="text-center py-4 text-xs text-slate-500">Belum ada binding IP statis.</div>
+            ) : (
+              dhcpList.map((d, idx) => (
+                <div key={idx} className="p-2.5 rounded-xl bg-slate-950/40 border border-slate-800 flex items-center justify-between text-xs font-mono">
+                  <span>{d.ip} &larr; {d.mac}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleDeleteDhcp(d.domain || d.mac || d.ip)}
+                    className="p-1 text-slate-400 hover:text-rose-400 transition"
+                    title="Hapus Binding"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
         </div>
       )}
 
       {/* TAB 4: ONT Kredensial LOID */}
       {tab === 'ont' && (
         <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-3 text-xs">
+          <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-[11px] text-rose-300">
+            <strong>Peringatan Keamanan ISP:</strong> Mengubah LOID atau password ONT tanpa instruksi Telkom dapat memutus koneksi internet serat optik rumah Anda.
+            <div className="mt-2">
+              <span className="block text-[10px] text-slate-400 mb-1">
+                Ketik <code className="text-white bg-slate-900 px-1 py-0.5 rounded font-mono">SAYA PAHAM RESIKO</code> untuk konfirmasi:
+              </span>
+              <input
+                type="text"
+                placeholder="SAYA PAHAM RESIKO"
+                value={confirmationText}
+                onChange={(e) => setConfirmationText(e.target.value)}
+                className="w-full bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-white font-mono text-xs"
+              />
+            </div>
+          </div>
           <div>
             <label className="text-[10px] font-bold text-slate-400 uppercase block mb-1">ONT LOID (Logical ID IndiHome)</label>
             <input
@@ -245,7 +322,11 @@ export function RouterAdvancedModal() {
               className="w-full bg-slate-900 border border-slate-700/80 rounded-xl p-2.5 text-white font-mono"
             />
           </div>
-          <button onClick={handleSaveOnt} className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-bold transition flex items-center justify-center gap-1.5">
+          <button
+            onClick={handleSaveOnt}
+            disabled={confirmationText.trim() !== 'SAYA PAHAM RESIKO'}
+            className="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold transition flex items-center justify-center gap-1.5"
+          >
             <Save className="w-3.5 h-3.5" /> Simpan Kredensial ONT LOID
           </button>
         </div>
