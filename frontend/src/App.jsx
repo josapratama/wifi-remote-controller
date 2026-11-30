@@ -12,6 +12,16 @@ import { GuestVoucherModal } from './components/modals/GuestVoucherModal';
 import { DeviceDetailModal } from './components/devices/DeviceDetailModal';
 import { SpeedtestModal } from './components/modals/SpeedtestModal';
 import { AppTrackerModal } from './components/modals/AppTrackerModal';
+import { QrCodeModal } from './components/modals/QrCodeModal';
+import { WifiConfigModal } from './components/modals/WifiConfigModal';
+import { ChannelScannerModal } from './components/modals/ChannelScannerModal';
+import { ThreatScannerModal } from './components/modals/ThreatScannerModal';
+import { ScheduleModal } from './components/modals/ScheduleModal';
+import { FupTrackerModal } from './components/modals/FupTrackerModal';
+import { NotificationSettingsModal } from './components/modals/NotificationSettingsModal';
+import { EcoModeModal } from './components/modals/EcoModeModal';
+import { RouterAdvancedModal } from './components/modals/RouterAdvancedModal';
+import { AllToolsModal } from './components/modals/AllToolsModal';
 import { ToastContainer } from './components/common/ToastContainer';
 import { AuthGate } from './components/auth/AuthGate';
 import { RotateCw } from 'lucide-react';
@@ -44,7 +54,7 @@ export function App() {
   // 3. Authenticated: Render Full Dashboard
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col font-sans selection:bg-sky-500/30 selection:text-sky-200">
-      {/* 1. Sticky Navigation Header */}
+      {/* 1. Sticky Navigation Header with All Tools Hub */}
       <Header />
 
       {/* 2. Dual-ISP Provider Ribbon (IndiHome + Starlink) */}
@@ -83,12 +93,24 @@ export function App() {
         </div>
       </footer>
 
-      {/* Interactive Modals */}
+      {/* Interactive Modals - Core */}
       <StarlinkModal />
       <GuestVoucherModal />
       <DeviceDetailModal />
       <SpeedtestModal />
       <AppTrackerModal />
+
+      {/* Interactive Modals - Advanced Tools */}
+      <QrCodeModal />
+      <WifiConfigModal />
+      <ChannelScannerModal />
+      <ThreatScannerModal />
+      <ScheduleModal />
+      <FupTrackerModal />
+      <NotificationSettingsModal />
+      <EcoModeModal />
+      <RouterAdvancedModal />
+      <AllToolsModal />
 
       {/* Global Toast System */}
       <ToastContainer />

@@ -1,7 +1,7 @@
 // frontend/src/components/layout/Header.jsx
 import React from 'react';
 import { useApp } from '../../context/AppContext';
-import { Wifi, RotateCw, UserCheck, LogOut, Ticket } from 'lucide-react';
+import { Wifi, RotateCw, UserCheck, LogOut, Ticket, LayoutGrid } from 'lucide-react';
 
 export function Header() {
   const { routerData, isLoading, refreshData, setActiveModal, currentUser, handleLogout } = useApp();
@@ -45,6 +45,15 @@ export function Header() {
               ADMIN
             </span>
           </div>
+
+          <button
+            onClick={() => setActiveModal('allTools')}
+            className="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 hover:text-white font-bold text-xs transition flex items-center gap-1.5"
+            title="Buka semua alat"
+          >
+            <LayoutGrid className="w-3.5 h-3.5 text-sky-400" />
+            <span className="hidden sm:inline">Menu Alat</span>
+          </button>
 
           <button
             onClick={refreshData}
