@@ -11,6 +11,7 @@ import time
 import httpx
 import websockets
 from huawei_controller import HuaweiRouterController
+from starlink_controller import StarlinkController
 from app_activity_tracker import AppActivityTracker
 from traffic_shaper import TrafficShaper
 
@@ -39,9 +40,30 @@ AUTO_REBOOT_ENABLED = os.getenv("AUTO_REBOOT_ENABLED", "true").lower() == "true"
 VOICE_ALERT_ENABLED = os.getenv("ENABLE_VOICE_ALERT", "true").lower() == "true"
 
 router = HuaweiRouterController(ip=ROUTER_IP, username=ROUTER_USER, password=ROUTER_PASS)
+starlink = StarlinkController()
 activity_tracker = AppActivityTracker()
 router.bandwidth_provider = activity_tracker.get_device_realtime_bandwidth
 shaper = TrafficShaper()
+
+ISP_MODE_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "isp_mode.json")
+
+def load_isp_mode() -> str:
+    if os.path.exists(ISP_MODE_FILE):
+        try:
+            with open(ISP_MODE_FILE, "r", encoding="utf-8") as f:
+                return json.load(f).get("mode", "indihome")
+        except Exception:
+            pass
+    return "indihome"
+
+def save_isp_mode(mode: str) -> None:
+    try:
+        with open(ISP_MODE_FILE, "w", encoding="utf-8") as f:
+            json.dump({"mode": mode, "updated_at": time.strftime("%Y-%m-%d %H:%M:%S")}, f)
+    except Exception:
+        pass
+
+active_isp_mode = load_isp_mode()
 
 SLOW_ACTIONS = {"run_speedtest", "scan_channels", "scan_rogue_aps"}
 slow_tasks: set = set()
@@ -417,7 +439,7 @@ def get_optimal_ws_url() -> str:
 
 
 async def run_agent():
-    global last_ping_ms, internet_online, consecutive_internet_failures, last_reboot_time, current_active_ws
+    global last_ping_ms, internet_online, consecutive_internet_failures, last_reboot_time, current_active_ws, active_isp_mode
     print("=" * 60)
     print("  Huawei Remote Agent (Home Side - Full Enterprise Suite)")
     print(f"  Target Router: {ROUTER_IP}")
@@ -450,7 +472,7 @@ async def run_agent():
 
                 # Task: Periodic status push to VPS
                 async def status_pusher():
-                    global last_ping_ms, internet_online, consecutive_internet_failures, last_reboot_time
+                    global last_ping_ms, internet_online, consecutive_internet_failures, last_reboot_time, active_isp_mode
                     while True:
                         try:
                             # 1. Check Ping & Internet Health
@@ -620,6 +642,13 @@ async def run_agent():
                                     )
                                     btn = [[{"text": "🚫 Putus & Blokir", "callback_data": f"block:{thr.get('mac')}"}]] if thr.get("mac") else None
                                     asyncio.create_task(send_telegram_alert(msg, btn))
+
+                            # Attach SpaceX Starlink satellite telemetry and dual-ISP mode
+                            try:
+                                status_data["starlink"] = await starlink.get_status_and_telemetry()
+                            except Exception as ex:
+                                status_data["starlink"] = {"online": False, "error": str(ex)}
+                            status_data["isp_mode"] = active_isp_mode
 
                             payload = {
                                 "type": "status_update",
@@ -814,6 +843,30 @@ async def run_agent():
                             res = await router.set_ont_auth_info(payload.get("loid", ""), payload.get("password", ""))
                         elif action == "set_dhcp_primary_dns":
                             res = await router.set_dhcp_primary_dns(payload.get("dns_ip", "192.168.100.184"))
+                        # ==============================================================================
+                        # Dual-ISP (IndiHome + SpaceX Starlink) Handlers
+                        # ==============================================================================
+                        elif action == "set_isp_mode":
+                            new_mode = str(payload.get("mode", "indihome")).lower()
+                            if new_mode in ("indihome", "starlink", "hybrid"):
+                                active_isp_mode = new_mode
+                                save_isp_mode(new_mode)
+                                mode_label = "IndiHome Fiber" if new_mode == "indihome" else ("Starlink Satelit LEO" if new_mode == "starlink" else "Hybrid Auto-Failover")
+                                speak_voice(f"Mode provider diubah ke {mode_label}")
+                                res = {"ok": True, "active_mode": active_isp_mode, "message": f"Provider aktif berhasil diubah ke {mode_label}!"}
+                            else:
+                                res = {"ok": False, "detail": "Mode ISP tidak valid"}
+                        elif action == "get_starlink_status":
+                            res = await starlink.get_status_and_telemetry()
+                        elif action == "starlink_stow":
+                            res = await starlink.stow()
+                            speak_voice("Perintah stow parabola Starlink dijalankan.")
+                        elif action == "starlink_unstow":
+                            res = await starlink.unstow()
+                            speak_voice("Parabola Starlink kembali aktif mencari satelit.")
+                        elif action == "starlink_reboot":
+                            res = await starlink.reboot()
+                            speak_voice("Memulai reboot terminal satelit Starlink.")
                         else:
                             res = {"success": False, "message": f"Aksi tidak dikenal: {action}"}
 
@@ -834,6 +887,11 @@ async def run_agent():
                         }
                         fresh_status["speedtest"] = latest_speedtest
                         fresh_status["channel_analysis"] = channel_analysis
+                        try:
+                            fresh_status["starlink"] = await starlink.get_status_and_telemetry()
+                        except Exception:
+                            pass
+                        fresh_status["isp_mode"] = active_isp_mode
                         await ws.send(json.dumps({"type": "status_update", "data": fresh_status}))
 
                 finally:

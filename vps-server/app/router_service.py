@@ -1544,3 +1544,66 @@ async def set_ont_auth_api(payload: dict, request: Request):
     return res
 
 
+# ==============================================================================
+# Dual-ISP (IndiHome Fiber + SpaceX Starlink LEO) API Endpoints
+# ==============================================================================
+
+@router_service_router.get("/api/isp/status")
+async def get_isp_status_api():
+    """Returns Dual-ISP (IndiHome + SpaceX Starlink) status, active provider and satellite telemetry."""
+    return {
+        "active_mode": manager.latest_status.get("isp_mode", "indihome"),
+        "indihome": {
+            "online": manager.latest_status.get("router_reachable", True),
+            "model": manager.latest_status.get("model", "Huawei HG8145V5"),
+            "optical_info": manager.latest_status.get("optical_info", {}),
+            "wan_info": manager.latest_status.get("wan_info", {}),
+            "wifi_2g": manager.latest_status.get("wifi_2g", {}),
+            "wifi_5g": manager.latest_status.get("wifi_5g", {})
+        },
+        "starlink": manager.latest_status.get("starlink", {})
+    }
+
+
+@router_service_router.post("/api/isp/mode")
+async def set_isp_mode_api(payload: dict, request: Request):
+    """Switch active Internet Service Provider mode (indihome, starlink, or hybrid)."""
+    mode = str(payload.get("mode", "indihome")).lower()
+    if mode not in ("indihome", "starlink", "hybrid"):
+        raise HTTPException(status_code=400, detail="Mode provider tidak valid. Pilihan: indihome, starlink, hybrid.")
+
+    res = await manager.send_command_to_agent("set_isp_mode", {"mode": mode})
+    manager.latest_status["isp_mode"] = mode
+    mode_label = "IndiHome Fiber" if mode == "indihome" else ("Starlink Satelit LEO" if mode == "starlink" else "Hybrid Auto-Failover")
+    add_log("isp", f"Admin mengubah provider internet aktif ke: {mode_label}", "sky", ip=client_ip(request))
+    await manager.broadcast_to_browsers()
+    return res
+
+
+@router_service_router.post("/api/starlink/stow")
+async def starlink_stow_api(request: Request):
+    """Command Starlink dish to stow (flat for transport or packing)."""
+    res = await manager.send_command_to_agent("starlink_stow", {})
+    add_log("starlink", "Admin menjalankan perintah Stow pada antena satelit Starlink", "amber", ip=client_ip(request))
+    await manager.broadcast_to_browsers()
+    return res
+
+
+@router_service_router.post("/api/starlink/unstow")
+async def starlink_unstow_api(request: Request):
+    """Command Starlink dish to unstow and resume satellite tracking."""
+    res = await manager.send_command_to_agent("starlink_unstow", {})
+    add_log("starlink", "Admin menjalankan perintah Unstow (mencari satelit kembali)", "emerald", ip=client_ip(request))
+    await manager.broadcast_to_browsers()
+    return res
+
+
+@router_service_router.post("/api/starlink/reboot")
+async def starlink_reboot_api(request: Request):
+    """Reboot Starlink dish/terminal."""
+    res = await manager.send_command_to_agent("starlink_reboot", {})
+    add_log("starlink", "Admin melakukan restart/reboot pada terminal satelit Starlink", "sky", ip=client_ip(request))
+    return res
+
+
+

@@ -280,6 +280,34 @@
     <!-- Quick Action Ribbon (Single-Line Horizontal Swipeable Navigation) -->
     <nav class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur sticky top-14 sm:top-16 z-30 px-3 sm:px-6 lg:px-8 shadow-sm">
         <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-2 text-xs whitespace-nowrap">
+            <!-- Dual-ISP Provider Switcher -->
+            <div class="flex items-center p-0.5 rounded-xl bg-slate-950/90 border border-slate-800 text-[11px] font-bold gap-1 shrink-0 shadow-inner">
+                <button id="btn-isp-indihome" onclick="setIspProviderMode('indihome')"
+                    class="py-1 px-2.5 rounded-lg transition flex items-center gap-1.5 bg-sky-500 text-white font-bold shadow-xs active:scale-95" title="Gunakan Jalur Kabel Fiber Optik IndiHome">
+                    <i class="fa-solid fa-network-wired text-xs"></i>
+                    <span>IndiHome Fiber</span>
+                </button>
+                <button id="btn-isp-starlink" onclick="setIspProviderMode('starlink')"
+                    class="py-1 px-2.5 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-slate-200 font-bold active:scale-95" title="Gunakan Jalur Satelit SpaceX Starlink LEO">
+                    <i class="fa-solid fa-satellite-dish text-xs"></i>
+                    <span>Starlink LEO</span>
+                </button>
+                <button id="btn-isp-hybrid" onclick="setIspProviderMode('hybrid')"
+                    class="py-1 px-2.5 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-slate-200 font-bold active:scale-95" title="Mode Dual-WAN Hybrid Auto-Failover">
+                    <i class="fa-solid fa-bolt text-amber-400 text-xs"></i>
+                    <span>Auto-Failover</span>
+                </button>
+            </div>
+
+            <!-- Starlink Satellite Monitor Button -->
+            <button onclick="openStarlinkModal()" id="btn-ribbon-starlink"
+                class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30 transition shrink-0 active:scale-95"
+                title="Kontrol Parabola & Telemetri Satelit SpaceX Starlink">
+                <i class="fa-solid fa-satellite-dish text-sky-400"></i>
+                <span>Satelit Starlink</span>
+                <span id="badge-starlink-status" class="px-1.5 py-0.2 rounded-full text-[10px] bg-sky-500/20 text-sky-300 font-mono font-bold">Standby</span>
+            </button>
+
             <!-- Speedtest Button -->
             <button onclick="openSpeedtestModal()"
                 class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 transition shrink-0 active:scale-95"
@@ -673,8 +701,8 @@
             </div>
         </div>
 
-        <!-- 4-Column Diagnostic Bar: Fiber Optic, Latency, Live Speedtest & IndiHome FUP Quota -->
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <!-- 5-Column Diagnostic Bar: Fiber Optic, Starlink Satellite, Latency, Live Speedtest & IndiHome FUP Quota -->
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
 
             <!-- Fiber Optic GPON Card -->
             <div class="rounded-3xl border border-slate-800 bg-slate-900/80 p-5 space-y-3">
@@ -686,7 +714,7 @@
                         </div>
                         <div>
                             <h4 class="font-bold text-sm text-white">Sinyal Fiber GPON</h4>
-                            <p class="text-[10px] text-slate-400">Redaman Optik Kabel Indihome</p>
+                            <p class="text-[10px] text-slate-400">Redaman Optik IndiHome</p>
                         </div>
                     </div>
                     <span id="optic-health-badge"
@@ -703,6 +731,40 @@
                     <div class="bg-slate-950/60 p-2 rounded-xl border border-slate-800">
                         <span class="text-[9px] font-sans text-slate-400 font-bold block">TX Power</span>
                         <span id="optic-tx" class="text-xs font-bold text-slate-200">2.12 dBm</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SpaceX Starlink Satellite Card -->
+            <div id="card-starlink-telemetry" class="rounded-3xl border border-slate-800 bg-slate-900/80 p-5 space-y-3 cursor-pointer hover:border-sky-500/40 transition group" onclick="openStarlinkModal()">
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-2.5">
+                        <div
+                            class="h-8 w-8 rounded-xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center text-xs group-hover:scale-105 transition">
+                            <i class="fa-solid fa-satellite-dish"></i>
+                        </div>
+                        <div>
+                            <h4 class="font-bold text-sm text-white flex items-center gap-1.5">
+                                <span>Satelit Starlink</span>
+                                <i class="fa-solid fa-arrow-up-right-from-square text-[9px] text-slate-500 group-hover:text-sky-400 transition"></i>
+                            </h4>
+                            <p class="text-[10px] text-slate-400">LEO Dishy & Orbit Status</p>
+                        </div>
+                    </div>
+                    <span id="starlink-card-badge"
+                        class="text-[9px] font-bold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20">
+                        Standby
+                    </span>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2 pt-1 font-mono text-center">
+                    <div class="bg-slate-950/60 p-2 rounded-xl border border-slate-800">
+                        <span class="text-[9px] font-sans text-slate-400 font-bold block">Throughput</span>
+                        <span id="starlink-card-speed" class="text-xs font-bold text-sky-400">0 / 0 Mbps</span>
+                    </div>
+                    <div class="bg-slate-950/60 p-2 rounded-xl border border-slate-800">
+                        <span class="text-[9px] font-sans text-slate-400 font-bold block">Ping / Drop</span>
+                        <span id="starlink-card-ping" class="text-xs font-bold text-slate-200">0 ms &bull; 0%</span>
                     </div>
                 </div>
             </div>
@@ -2825,6 +2887,110 @@
                 </button>
                 <button id="btn-submit-ont-auth" onclick="submitOntAuth()" disabled class="px-5 py-2.5 rounded-xl text-xs font-black bg-rose-600 disabled:opacity-40 disabled:cursor-not-allowed hover:bg-rose-500 text-white transition shadow-lg shadow-rose-600/30">
                     Simpan Perubahan ONT
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 28. SpaceX Starlink Satellite & Dual-ISP Hub Modal -->
+    <div id="modal-starlink-details"
+        class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-800 rounded-3xl p-6 w-full max-w-lg space-y-4 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div class="flex items-center gap-2.5">
+                    <div class="h-10 w-10 rounded-2xl bg-sky-500/10 border border-sky-500/20 text-sky-400 flex items-center justify-center text-lg">
+                        <i class="fa-solid fa-satellite-dish"></i>
+                    </div>
+                    <div>
+                        <h4 class="font-bold text-sm text-white">SpaceX Starlink Satellite Hub</h4>
+                        <p class="text-[10px] text-slate-400">Kontrol Parabola Satelit LEO & Manajemen Dual-ISP</p>
+                    </div>
+                </div>
+                <button onclick="closeStarlinkModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <!-- Provider Mode Selector Box -->
+            <div class="p-3.5 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-2">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-white flex items-center gap-1.5">
+                        <i class="fa-solid fa-shuffle text-sky-400"></i> Pilih Provider Internet Aktif
+                    </span>
+                    <span id="starlink-modal-current-mode" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300">
+                        IndiHome Fiber Aktif
+                    </span>
+                </div>
+                <div class="grid grid-cols-3 gap-1.5 text-xs font-bold pt-1">
+                    <button type="button" onclick="setIspProviderMode('indihome')" id="btn-modal-isp-indihome"
+                        class="py-2 px-2 rounded-xl transition flex flex-col items-center justify-center gap-1 bg-sky-600 text-white shadow-sm font-bold text-center">
+                        <i class="fa-solid fa-network-wired text-sm"></i>
+                        <span class="text-[10px]">IndiHome Fiber</span>
+                    </button>
+                    <button type="button" onclick="setIspProviderMode('starlink')" id="btn-modal-isp-starlink"
+                        class="py-2 px-2 rounded-xl transition flex flex-col items-center justify-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-center border border-slate-700">
+                        <i class="fa-solid fa-satellite-dish text-sm"></i>
+                        <span class="text-[10px]">Starlink LEO</span>
+                    </button>
+                    <button type="button" onclick="setIspProviderMode('hybrid')" id="btn-modal-isp-hybrid"
+                        class="py-2 px-2 rounded-xl transition flex flex-col items-center justify-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-center border border-slate-700">
+                        <i class="fa-solid fa-bolt text-amber-400 text-sm"></i>
+                        <span class="text-[10px]">Auto-Failover</span>
+                    </button>
+                </div>
+                <p class="text-[10px] text-slate-400 leading-tight">
+                    *Dalam mode Auto-Failover, jika kabel IndiHome putus/gangguan, koneksi otomatis beralih ke Starlink tanpa perangkat terputus.
+                </p>
+            </div>
+
+            <!-- Starlink Satellite Telemetry Grid -->
+            <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs font-mono">
+                <div class="p-2.5 rounded-2xl bg-slate-950/60 border border-slate-800 text-center">
+                    <span class="text-[9px] font-sans text-slate-400 font-bold block">Status Satelit</span>
+                    <span id="starlink-modal-state" class="text-xs font-bold text-emerald-400">CONNECTED</span>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-slate-950/60 border border-slate-800 text-center">
+                    <span class="text-[9px] font-sans text-slate-400 font-bold block">Throughput Riil</span>
+                    <span id="starlink-modal-speed" class="text-xs font-bold text-sky-400">145 / 22 Mbps</span>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-slate-950/60 border border-slate-800 text-center">
+                    <span class="text-[9px] font-sans text-slate-400 font-bold block">Ping / Drop</span>
+                    <span id="starlink-modal-ping" class="text-xs font-bold text-slate-200">26 ms &bull; 0%</span>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-slate-950/60 border border-slate-800 text-center">
+                    <span class="text-[9px] font-sans text-slate-400 font-bold block">Hambatan Langit</span>
+                    <span id="starlink-modal-obstr" class="text-xs font-bold text-emerald-400">0.0% (Aman)</span>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-slate-950/60 border border-slate-800 text-center">
+                    <span class="text-[9px] font-sans text-slate-400 font-bold block">Sudut Elevasi</span>
+                    <span id="starlink-modal-angle" class="text-xs font-bold text-slate-300">64.1&deg; Elevasi</span>
+                </div>
+                <div class="p-2.5 rounded-2xl bg-slate-950/60 border border-slate-800 text-center">
+                    <span class="text-[9px] font-sans text-slate-400 font-bold block">Suhu Piringan</span>
+                    <span id="starlink-modal-temp" class="text-xs font-bold text-amber-400">36.5 &deg;C</span>
+                </div>
+            </div>
+
+            <!-- Dish Control Buttons -->
+            <div class="p-3.5 rounded-2xl bg-slate-950/60 border border-slate-800 space-y-2">
+                <span class="text-[11px] font-bold text-slate-300 block">Operasi Kontrol Parabola (Hardware):</span>
+                <div class="grid grid-cols-3 gap-2">
+                    <button type="button" onclick="triggerStarlinkStow()" class="py-2.5 px-2 rounded-xl text-xs font-bold bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/30 transition flex items-center justify-center gap-1.5 shadow-sm active:scale-95">
+                        <i class="fa-solid fa-compress text-xs"></i>
+                        <span>Stow (Ratakan)</span>
+                    </button>
+                    <button type="button" onclick="triggerStarlinkUnstow()" class="py-2.5 px-2 rounded-xl text-xs font-bold bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 transition flex items-center justify-center gap-1.5 shadow-sm active:scale-95">
+                        <i class="fa-solid fa-expand text-xs"></i>
+                        <span>Unstow (Cari)</span>
+                    </button>
+                    <button type="button" onclick="triggerStarlinkReboot()" class="py-2.5 px-2 rounded-xl text-xs font-bold bg-rose-500/15 hover:bg-rose-500/25 text-rose-300 border border-rose-500/30 transition flex items-center justify-center gap-1.5 shadow-sm active:scale-95">
+                        <i class="fa-solid fa-arrows-rotate text-xs"></i>
+                        <span>Reboot Dish</span>
+                    </button>
+                </div>
+            </div>
+
+            <div class="flex justify-end pt-1">
+                <button onclick="closeStarlinkModal()" class="px-5 py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white transition">
+                    Tutup
                 </button>
             </div>
         </div>

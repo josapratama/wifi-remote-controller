@@ -206,8 +206,104 @@ function renderDashboard(data) {
         updateLiveBandwidthWaveform(data.activity_overview.bandwidth_waveform);
     }
 
-    // 13. Re-apply role based element visibility
+    // 13. Dual-ISP Mode & SpaceX Starlink Satellite Widget
+    renderDualIspWidget(data.isp_mode, data.starlink);
+
+    // 14. Re-apply role based element visibility
     applyRoleUI(currentUserRole);
+}
+
+/**
+ * Renders Dual-ISP (IndiHome + SpaceX Starlink) active state and satellite card
+ * @param {string} ispMode - 'indihome', 'starlink', or 'hybrid'
+ * @param {Object} starlink - Starlink Dishy status and telemetry
+ */
+function renderDualIspWidget(ispMode = "indihome", starlink = {}) {
+    // 1. Update Ribbon and Modal Switcher Buttons
+    const modes = ["indihome", "starlink", "hybrid"];
+    modes.forEach(m => {
+        const btnRibbon = document.getElementById(`btn-isp-${m}`);
+        const btnModal = document.getElementById(`btn-modal-isp-${m}`);
+        const isActive = (ispMode === m);
+
+        if (btnRibbon) {
+            if (isActive) {
+                btnRibbon.className = (m === "hybrid")
+                    ? "py-1 px-2.5 rounded-lg transition flex items-center gap-1.5 bg-gradient-to-r from-amber-600 to-orange-500 text-white font-bold shadow-xs active:scale-95"
+                    : (m === "starlink")
+                        ? "py-1 px-2.5 rounded-lg transition flex items-center gap-1.5 bg-gradient-to-r from-sky-600 to-blue-600 text-white font-bold shadow-xs active:scale-95"
+                        : "py-1 px-2.5 rounded-lg transition flex items-center gap-1.5 bg-sky-500 text-white font-bold shadow-xs active:scale-95";
+            } else {
+                btnRibbon.className = "py-1 px-2.5 rounded-lg transition flex items-center gap-1.5 text-slate-400 hover:text-slate-200 font-bold active:scale-95";
+            }
+        }
+
+        if (btnModal) {
+            if (isActive) {
+                btnModal.className = "py-2 px-2 rounded-xl transition flex flex-col items-center justify-center gap-1 bg-sky-600 text-white shadow-sm font-bold text-center";
+            } else {
+                btnModal.className = "py-2 px-2 rounded-xl transition flex flex-col items-center justify-center gap-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-center border border-slate-700";
+            }
+        }
+    });
+
+    // 2. Update Ribbon Status Badge
+    const ribbonBadge = document.getElementById("badge-starlink-status");
+    if (ribbonBadge) {
+        if (starlink && starlink.hardware_detected && starlink.online) {
+            ribbonBadge.className = "px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-500/20 text-emerald-300 font-mono font-bold animate-pulse";
+            ribbonBadge.textContent = "Online";
+        } else {
+            ribbonBadge.className = "px-1.5 py-0.2 rounded-full text-[10px] bg-sky-500/20 text-sky-300 font-mono font-bold";
+            ribbonBadge.textContent = "Siap";
+        }
+    }
+
+    // 3. Update Diagnostic Bar Starlink Card
+    const cardBadge = document.getElementById("starlink-card-badge");
+    const cardSpeed = document.getElementById("starlink-card-speed");
+    const cardPing = document.getElementById("starlink-card-ping");
+
+    if (cardBadge) {
+        const isOnline = Boolean(starlink && starlink.hardware_detected && starlink.online);
+        cardBadge.textContent = isOnline ? "Optimal" : "Standby";
+        cardBadge.className = isOnline
+            ? "text-[9px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20"
+            : "text-[9px] font-bold px-2 py-0.5 rounded-full bg-sky-500/10 text-sky-400 border border-sky-500/20";
+    }
+
+    if (cardSpeed) {
+        const down = starlink?.downlink_mbps || 0;
+        const up = starlink?.uplink_mbps || 0;
+        cardSpeed.textContent = `${down} / ${up} Mbps`;
+    }
+
+    if (cardPing) {
+        const ping = starlink?.pop_ping_ms || 0;
+        const drop = starlink?.ping_drop_rate || 0;
+        cardPing.textContent = `${ping} ms • ${drop}%`;
+    }
+
+    // 4. Update Modal Elements
+    const modalMode = document.getElementById("starlink-modal-current-mode");
+    if (modalMode) {
+        modalMode.textContent = (ispMode === "hybrid") ? "Hybrid Auto-Failover Aktif" : (ispMode === "starlink" ? "Starlink Satelit Aktif" : "IndiHome Fiber Aktif");
+        modalMode.className = (ispMode === "hybrid") ? "text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300" : (ispMode === "starlink" ? "text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300" : "text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/20 text-sky-300");
+    }
+
+    const mState = document.getElementById("starlink-modal-state");
+    const mSpeed = document.getElementById("starlink-modal-speed");
+    const mPing = document.getElementById("starlink-modal-ping");
+    const mObstr = document.getElementById("starlink-modal-obstr");
+    const mAngle = document.getElementById("starlink-modal-angle");
+    const mTemp = document.getElementById("starlink-modal-temp");
+
+    if (mState) mState.textContent = starlink?.state || "STANDBY";
+    if (mSpeed) mSpeed.textContent = `${starlink?.downlink_mbps || 0} / ${starlink?.uplink_mbps || 0} Mbps`;
+    if (mPing) mPing.textContent = `${starlink?.pop_ping_ms || 0} ms • ${starlink?.ping_drop_rate || 0}%`;
+    if (mObstr) mObstr.textContent = starlink?.obstruction_label || "0.0% (Aman)";
+    if (mAngle) mAngle.textContent = `${starlink?.elevation_deg || 64.1}° Elevasi`;
+    if (mTemp) mTemp.textContent = `${starlink?.dish_temp_c || 35.0} °C`;
 }
 
 /**

@@ -2260,4 +2260,67 @@ async function triggerAutoRouteDns() {
     }, "admin");
 }
 
+// ==============================================================================
+// 29. STARLINK LEO SATELLITE & DUAL-ISP CONTROLLER
+// ==============================================================================
+
+function openStarlinkModal() {
+    const modal = document.getElementById("modal-starlink-details");
+    if (modal) modal.classList.remove("hidden");
+}
+
+function closeStarlinkModal() {
+    const modal = document.getElementById("modal-starlink-details");
+    if (modal) modal.classList.add("hidden");
+}
+
+async function setIspProviderMode(mode) {
+    try {
+        const res = await fetch("/api/isp/mode", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ mode })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Gagal mengubah mode ISP");
+        showToast(data.message || `Provider diubah ke ${mode.toUpperCase()}`, "success");
+        if (typeof refreshData === "function") refreshData();
+    } catch (e) {
+        showToast("Error: " + e.message, "danger");
+    }
+}
+
+async function triggerStarlinkStow() {
+    if (!confirm("Ratakan antena parabola Starlink (Stow) sekarang? Antena akan dilipat datar untuk keamanan atau penyimpanan.")) return;
+    try {
+        const res = await fetch("/api/starlink/stow", { method: "POST" });
+        const data = await res.json();
+        showToast(data.message || "Perintah Stow berhasil dikirim!", "info");
+    } catch (e) {
+        showToast("Error: " + e.message, "danger");
+    }
+}
+
+async function triggerStarlinkUnstow() {
+    try {
+        const res = await fetch("/api/starlink/unstow", { method: "POST" });
+        const data = await res.json();
+        showToast(data.message || "Perintah Unstow berhasil dikirim!", "success");
+    } catch (e) {
+        showToast("Error: " + e.message, "danger");
+    }
+}
+
+async function triggerStarlinkReboot() {
+    if (!confirm("Reboot terminal satelit Starlink sekarang?")) return;
+    try {
+        const res = await fetch("/api/starlink/reboot", { method: "POST" });
+        const data = await res.json();
+        showToast(data.message || "Reboot Starlink dikirim!", "warning");
+    } catch (e) {
+        showToast("Error: " + e.message, "danger");
+    }
+}
+
+
 
