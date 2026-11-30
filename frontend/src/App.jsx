@@ -22,6 +22,7 @@ import { NotificationSettingsModal } from './components/modals/NotificationSetti
 import { EcoModeModal } from './components/modals/EcoModeModal';
 import { RouterAdvancedModal } from './components/modals/RouterAdvancedModal';
 import { AllToolsModal } from './components/modals/AllToolsModal';
+import { StepUpModal } from './components/modals/StepUpModal';
 import { ToastContainer } from './components/common/ToastContainer';
 import { AuthGate } from './components/auth/AuthGate';
 import { RotateCw } from 'lucide-react';
@@ -111,6 +112,7 @@ export function App() {
       <EcoModeModal />
       <RouterAdvancedModal />
       <AllToolsModal />
+      <StepUpModal />
 
       {/* Global Toast System */}
       <ToastContainer />

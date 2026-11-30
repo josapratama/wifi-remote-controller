@@ -6,10 +6,16 @@ import { QrCode, Copy, Check, Eye, EyeOff, Wifi } from 'lucide-react';
 import { QRCodeSVG } from 'qrcode.react';
 
 export function QrCodeModal() {
-  const { activeModal, setActiveModal, showToast } = useApp();
-  const [ssid, setSsid] = useState('Huawei-Home-WiFi');
+  const { activeModal, setActiveModal, showToast, routerData } = useApp();
+  const currentSsid = routerData?.wifi_2g?.ssid || routerData?.wifi_5g?.ssid || 'Huawei-Home-WiFi';
+  const [ssid, setSsid] = useState(currentSsid);
   const [password, setPassword] = useState('RumahAman2026!');
   const [showPassword, setShowPassword] = useState(false);
+
+  React.useEffect(() => {
+    if (routerData?.wifi_2g?.ssid) setSsid(routerData.wifi_2g.ssid);
+    else if (routerData?.wifi_5g?.ssid) setSsid(routerData.wifi_5g.ssid);
+  }, [routerData]);
 
   const qrValue = `WIFI:S:${ssid};T:WPA;P:${password};;`;
 

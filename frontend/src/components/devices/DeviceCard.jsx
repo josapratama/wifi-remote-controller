@@ -1,11 +1,13 @@
 // frontend/src/components/devices/DeviceCard.jsx
-import React from 'react';
+import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Laptop, Smartphone, Tv, HardDrive, Wifi, Shield, ShieldAlert, Settings, Zap } from 'lucide-react';
-import { formatMac, getSignalStrength } from '../../utils/formatters';
+import { Laptop, Smartphone, Tv, HardDrive, Wifi, Shield, ShieldAlert, Settings, Zap, Clock, AlertTriangle } from 'lucide-react';
+import { formatMac, getSignalStrength, formatDuration } from '../../utils/formatters';
+import { routerApi } from '../../api/routerApi';
 
 export function DeviceCard({ device }) {
-  const { toggleBlockDevice, setSelectedDevice, setActiveModal } = useApp();
+  const { toggleBlockDevice, setSelectedDevice, setActiveModal, showToast, refreshData } = useApp();
+  const [isSteering, setIsSteering] = useState(false);
   const isBlocked = device.is_blocked || false;
   const name = device.name || device.hostname || 'Perangkat Tanpa Nama';
   const ip = device.ip || '-';
@@ -14,6 +16,23 @@ export function DeviceCard({ device }) {
   const signal = getSignalStrength(device.rssi);
   const group = device.group || 'umum';
   const isVip = device.is_vip || false;
+  const canSteer5g = device.can_steer_5g || (!isBlocked && (band.includes('2') || band.includes('2.4')) && (device.rssi >= -68));
+  const inDeadZone = device.in_dead_zone || (device.rssi && device.rssi < -78);
+  const guestRemainingSec = device.guest_remaining_sec;
+
+  const handleSteer5g = async () => {
+    setIsSteering(true);
+    try {
+      showToast(`Mengarahkan ${name} ke frekuensi 5 GHz...`, 'info');
+      await routerApi.steerTo5g(device.mac);
+      showToast(`${name} berhasil dialihkan ke 5 GHz!`, 'success');
+      refreshData();
+    } catch (err) {
+      showToast(`Gagal alihkan: ${err.message}`, 'rose');
+    } finally {
+      setIsSteering(false);
+    }
+  };
 
   // Determine icon based on name/vendor
   const getDeviceIcon = () => {
@@ -53,7 +72,17 @@ export function DeviceCard({ device }) {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+            {guestRemainingSec && (
+              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center gap-1">
+                <Clock className="w-2.5 h-2.5" /> Sisa {formatDuration(Math.ceil(guestRemainingSec / 60))}
+              </span>
+            )}
+            {inDeadZone && (
+              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-rose-500/15 text-rose-300 border border-rose-500/30 flex items-center gap-1" title="Sinyal sangat lemah">
+                <AlertTriangle className="w-2.5 h-2.5" /> Zona Mati
+              </span>
+            )}
             {isVip && (
               <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center gap-1">
                 <Zap className="w-2.5 h-2.5" /> VIP
@@ -88,16 +117,30 @@ export function DeviceCard({ device }) {
 
       {/* Action Buttons */}
       <div className="flex items-center justify-between gap-2 pt-3 mt-1">
-        <button
-          onClick={() => {
-            setSelectedDevice(device);
-            setActiveModal('deviceDetail');
-          }}
-          className="px-3 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/60 text-slate-300 hover:text-white text-xs font-semibold transition flex items-center gap-1.5"
-        >
-          <Settings className="w-3.5 h-3.5 text-slate-400" />
-          <span>Kelola</span>
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => {
+              setSelectedDevice(device);
+              setActiveModal('deviceDetail');
+            }}
+            className="px-2.5 py-1.5 rounded-xl bg-slate-800/80 hover:bg-slate-800 border border-slate-700/60 text-slate-300 hover:text-white text-xs font-semibold transition flex items-center gap-1.5"
+          >
+            <Settings className="w-3.5 h-3.5 text-slate-400" />
+            <span>Kelola</span>
+          </button>
+
+          {canSteer5g && (
+            <button
+              onClick={handleSteer5g}
+              disabled={isSteering}
+              className="px-2 py-1.5 rounded-xl bg-indigo-500/15 hover:bg-indigo-500/25 border border-indigo-500/30 text-indigo-300 text-xs font-bold transition flex items-center gap-1"
+              title="Alihkan paksa ke Wi-Fi 5 GHz yang lebih kencang"
+            >
+              <Zap className={`w-3 h-3 text-indigo-400 ${isSteering ? 'animate-bounce' : ''}`} />
+              <span className="hidden sm:inline">5GHz</span>
+            </button>
+          )}
+        </div>
 
         <button
           onClick={() => toggleBlockDevice(device.mac, isBlocked)}

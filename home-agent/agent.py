@@ -491,6 +491,15 @@ async def run_agent():
                                     internet_online = False
                                     consecutive_internet_failures += 1
 
+                            # Auto-Failover Watchdog for Dual-ISP Hybrid Mode
+                            if active_isp_mode == "hybrid" and consecutive_internet_failures >= 3:
+                                try:
+                                    st_status = await starlink.get_status_and_telemetry()
+                                    if st_status.get("online"):
+                                        speak_voice("Perhatian: IndiHome mengalami gangguan. Sistem otomatis mengalihkan lalu lintas ke satelit Starlink.")
+                                except Exception:
+                                    pass
+
                             # Auto-Heal
                             now = time.time()
                             if AUTO_REBOOT_ENABLED and consecutive_internet_failures >= 6 and (now - last_reboot_time > 600):

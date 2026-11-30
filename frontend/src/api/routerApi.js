@@ -38,5 +38,12 @@ export const routerApi = {
     body: JSON.stringify({})
   }),
 
+  getSpeedtestHistory: () => apiClient('/api/speedtest/history'),
+
+  steerTo5g: (mac) => apiClient(`/api/devices/${encodeURIComponent(mac)}/steer-5g`, {
+    method: 'POST',
+    body: JSON.stringify({})
+  }),
+
   getAppActivity: (mac = '') => apiClient(`/api/agent/app-activity?mac=${encodeURIComponent(mac)}`)
 };

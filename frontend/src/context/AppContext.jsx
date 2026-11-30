@@ -38,6 +38,12 @@ export function AppProvider({ children }) {
   const [isLoading, setIsLoading] = useState(false);
   const [activeModal, setActiveModal] = useState(null);
   const [selectedDevice, setSelectedDevice] = useState(null);
+  const [pendingStepUp, setPendingStepUp] = useState(null);
+
+  const requireStepUp = useCallback((actionFn) => {
+    setPendingStepUp(() => actionFn);
+    setActiveModal('stepUp');
+  }, []);
 
   // WebSocket message receiver
   const handleWsMessage = useCallback((msg) => {
@@ -169,6 +175,9 @@ export function AppProvider({ children }) {
     setActiveModal,
     selectedDevice,
     setSelectedDevice,
+    pendingStepUp,
+    setPendingStepUp,
+    requireStepUp,
     isAuthenticated,
     setIsAuthenticated,
     currentUser,

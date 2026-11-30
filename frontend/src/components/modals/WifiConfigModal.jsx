@@ -6,7 +6,7 @@ import { Wifi, Save, Eye, EyeOff, ShieldCheck, AlertTriangle } from 'lucide-reac
 import { advancedApi } from '../../api/advancedApi';
 
 export function WifiConfigModal() {
-  const { activeModal, setActiveModal, showToast, refreshData } = useApp();
+  const { activeModal, setActiveModal, showToast, refreshData, routerData } = useApp();
   const [ssid24, setSsid24] = useState('');
   const [pass24, setPass24] = useState('');
   const [ssid5, setSsid5] = useState('');
@@ -14,6 +14,13 @@ export function WifiConfigModal() {
   const [hideSsid, setHideSsid] = useState(false);
   const [showPass, setShowPass] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
+
+  React.useEffect(() => {
+    if (activeModal === 'wifiConfig') {
+      if (routerData?.wifi_2g?.ssid) setSsid24(routerData.wifi_2g.ssid);
+      if (routerData?.wifi_5g?.ssid) setSsid5(routerData.wifi_5g.ssid);
+    }
+  }, [activeModal, routerData]);
 
   const handleSave = async (e) => {
     e.preventDefault();

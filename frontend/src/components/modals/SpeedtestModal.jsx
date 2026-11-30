@@ -1,16 +1,32 @@
 // frontend/src/components/modals/SpeedtestModal.jsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../common/Modal';
-import { Gauge, ArrowDownToLine, ArrowUpToLine, RotateCw, Globe } from 'lucide-react';
+import { Gauge, ArrowDownToLine, ArrowUpToLine, RotateCw, Globe, History, Calendar } from 'lucide-react';
 import { routerApi } from '../../api/routerApi';
 import { formatSpeed } from '../../utils/formatters';
 
 export function SpeedtestModal() {
   const { activeModal, setActiveModal, routerData, showToast, refreshData } = useApp();
   const [isRunning, setIsRunning] = useState(false);
+  const [history, setHistory] = useState([]);
 
   const speed = routerData?.speedtest || { download_mbps: 0, upload_mbps: 0, ping_ms: 0, server: 'Jakarta' };
+
+  const fetchHistory = async () => {
+    try {
+      const data = await routerApi.getSpeedtestHistory();
+      if (Array.isArray(data)) setHistory(data.slice(-5).reverse());
+    } catch (e) {
+      console.warn('Failed to load speed history:', e);
+    }
+  };
+
+  useEffect(() => {
+    if (activeModal === 'speedtest') {
+      fetchHistory();
+    }
+  }, [activeModal]);
 
   const handleRunSpeedtest = async () => {
     setIsRunning(true);
@@ -18,6 +34,7 @@ export function SpeedtestModal() {
       showToast('Memulai uji kecepatan speedtest Ookla di Raspberry Pi...', 'info');
       await routerApi.runSpeedtest();
       showToast('Uji kecepatan selesai!', 'success');
+      fetchHistory();
       refreshData();
     } catch (e) {
       showToast(`Gagal uji speedtest: ${e.message}`, 'rose');
@@ -64,6 +81,34 @@ export function SpeedtestModal() {
           <Globe className="w-3.5 h-3.5 text-amber-400" /> Server Terdekat
         </span>
         <span className="font-semibold text-white">{speed.server || 'Telkom Indonesia (Jakarta)'}</span>
+      </div>
+
+      {/* Speedtest History List */}
+      <div className="space-y-2">
+        <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+          <History className="w-3.5 h-3.5 text-sky-400" /> Riwayat Uji Kecepatan Terakhir
+        </span>
+        <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+          {history.length > 0 ? (
+            history.map((h, idx) => (
+              <div
+                key={idx}
+                className="p-2.5 rounded-xl bg-slate-950/50 border border-slate-800/80 flex items-center justify-between text-xs font-mono"
+              >
+                <div className="flex items-center gap-2">
+                  <span className="text-[10px] text-slate-500">{h.timestamp || 'Tadi'}</span>
+                  <span className="text-sky-400 font-bold">&darr; {formatSpeed(h.download_mbps)}</span>
+                  <span className="text-indigo-400 font-bold">&uarr; {formatSpeed(h.upload_mbps)}</span>
+                </div>
+                <span className="text-slate-400 text-[10px]">{h.ping_ms ? `${h.ping_ms} ms` : ''}</span>
+              </div>
+            ))
+          ) : (
+            <div className="text-center py-4 text-xs text-slate-500">
+              Belum ada riwayat uji kecepatan tercatat.
+            </div>
+          )}
+        </div>
       </div>
 
       <button

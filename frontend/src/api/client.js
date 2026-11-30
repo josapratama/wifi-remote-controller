@@ -36,7 +36,10 @@ export async function apiClient(endpoint, options = {}) {
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    const error = new Error(data.detail || data.message || `Request failed (${response.status})`);
+    if (response.status === 403 && (data.detail?.code === 'stepup_required' || data.code === 'stepup_required')) {
+      window.dispatchEvent(new CustomEvent('stepup_required'));
+    }
+    const error = new Error(typeof data.detail === 'string' ? data.detail : data.detail?.message || data.message || `Request failed (${response.status})`);
     error.status = response.status;
     error.data = data;
     throw error;

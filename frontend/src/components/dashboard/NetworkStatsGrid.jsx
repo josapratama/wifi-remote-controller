@@ -118,12 +118,25 @@ export function NetworkStatsGrid() {
           <span className="text-[9px] font-mono text-slate-400">1 Gbps</span>
         </div>
         <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-slate-800/60 text-center font-mono text-[10px]">
-          {[1, 2, 3, 4].map((p) => (
-            <div key={p} className="p-1 rounded bg-slate-950/60 border border-slate-800">
-              <span className="text-[9px] text-slate-500 block">LAN {p}</span>
-              <span className="font-bold text-slate-400">Down</span>
-            </div>
-          ))}
+          {[1, 2, 3, 4].map((pNum) => {
+            const rawPort = (routerData?.lan_ports || []).find((p) => p.port === pNum || p.name === `LAN${pNum}` || p.id === pNum);
+            const isUp = rawPort ? (String(rawPort.status).toLowerCase() === 'up' || String(rawPort.status).toLowerCase() === 'connected' || rawPort.connected) : false;
+            const speed = rawPort?.speed || (isUp ? '1G' : 'Down');
+
+            return (
+              <div
+                key={pNum}
+                className={`p-1 rounded border transition-colors ${
+                  isUp ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-slate-950/60 border-slate-800'
+                }`}
+              >
+                <span className="text-[9px] text-slate-500 block">LAN {pNum}</span>
+                <span className={`font-bold ${isUp ? 'text-emerald-400' : 'text-slate-500'}`}>
+                  {isUp ? (speed.includes('M') ? speed : '1 Gbps') : 'Down'}
+                </span>
+              </div>
+            );
+          })}
         </div>
       </div>
 
