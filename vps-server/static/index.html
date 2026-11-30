@@ -35,49 +35,77 @@
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+        .active-scale:active { transform: scale(0.96); }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.85);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+        }
+    </style>
 </head>
 
 <body class="bg-slate-950 text-slate-100 min-h-screen font-sans antialiased selection:bg-sky-500 selection:text-white">
 
     <!-- 1. FULLSCREEN AUTH GATE / LOGIN SCREEN (Wajib Login SSO Sebelum Halaman Ditampilkan) -->
-    <div id="auth-gate-screen" class="fixed inset-0 z-50 bg-slate-950 flex items-center justify-center p-4 min-h-screen overflow-y-auto">
-        <div class="relative w-full max-w-md bg-gradient-to-b from-slate-900 via-slate-900/95 to-slate-950 border border-slate-800 rounded-3xl p-7 lg:p-8 shadow-2xl shadow-indigo-500/10 space-y-6">
+    <div id="auth-gate-screen" class="fixed inset-0 z-50 bg-slate-950 flex flex-col justify-start sm:justify-center items-center p-4 sm:p-6 overflow-y-auto min-h-screen">
+        <div class="relative w-full max-w-md my-auto bg-gradient-to-b from-slate-900/95 via-slate-900/98 to-slate-950 border border-slate-700/60 rounded-3xl p-6 sm:p-7 shadow-2xl shadow-indigo-950/40 space-y-5">
             <!-- Glow background effect -->
-            <div class="absolute -top-12 -left-12 w-48 h-48 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none"></div>
-            <div class="absolute -bottom-12 -right-12 w-48 h-48 bg-sky-500/15 rounded-full blur-3xl pointer-events-none"></div>
+            <div class="absolute -top-10 -left-10 w-44 h-44 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none"></div>
+            <div class="absolute -bottom-10 -right-10 w-44 h-44 bg-sky-500/15 rounded-full blur-3xl pointer-events-none"></div>
 
-            <div class="text-center space-y-2 relative z-10">
-                <div class="h-16 w-16 rounded-2xl bg-gradient-to-tr from-indigo-600 to-sky-500 flex items-center justify-center text-white text-3xl mx-auto shadow-lg shadow-indigo-500/25 ring-4 ring-indigo-500/20">
+            <div class="text-center space-y-1.5 relative z-10">
+                <div class="h-14 w-14 rounded-2xl bg-gradient-to-tr from-indigo-600 to-sky-500 flex items-center justify-center text-white text-2xl mx-auto shadow-lg shadow-indigo-500/25 ring-4 ring-indigo-500/20">
                     <i class="fa-solid fa-shield-halved"></i>
                 </div>
-                <h1 class="text-xl font-extrabold text-white tracking-tight">Huawei Cloud Wi-Fi Control</h1>
-                <p class="text-xs text-slate-400">Enterprise Network & Router Management Hub</p>
+                <h1 class="text-lg sm:text-xl font-extrabold text-white tracking-tight">Huawei Cloud Wi-Fi Control</h1>
+                <p class="text-[11px] text-slate-400">Enterprise Network & Router Management Hub</p>
             </div>
 
             <!-- Single Account Security Notice -->
-            <div class="p-3.5 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-300 flex items-start gap-2.5 relative z-10">
-                <i class="fa-solid fa-lock text-indigo-400 text-sm mt-0.5 shrink-0"></i>
-                <div>
-                    <span class="font-bold block text-white">Sistem Terproteksi Penuh</span>
-                    <span>Wajib login menggunakan akun <b>Administrator SSO (josapratama)</b> untuk membuka dashboard.</span>
+            <div class="p-3 rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-xs text-indigo-300 flex items-center gap-2.5 relative z-10">
+                <i class="fa-solid fa-lock text-indigo-400 text-sm shrink-0"></i>
+                <div class="text-[11px] leading-tight">
+                    <span class="font-bold text-white block">Sistem Terproteksi Penuh</span>
+                    <span class="text-slate-400">Wajib login akun <b>Administrator SSO (josapratama)</b>.</span>
                 </div>
             </div>
 
-            <div class="space-y-4 relative z-10">
-                <!-- 1-Click SSO Redirect Button -->
+            <!-- Segmented Switch Tab -->
+            <div class="grid grid-cols-2 p-1 bg-slate-950/80 rounded-2xl border border-slate-800 text-xs font-bold relative z-10">
+                <button type="button" id="tab-login-sso" onclick="switchLoginTab('sso')"
+                    class="py-2 px-3 rounded-xl transition flex items-center justify-center gap-1.5 bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold">
+                    <i class="fa-solid fa-bolt text-amber-300 text-xs"></i>
+                    <span>1-Klik SSO</span>
+                </button>
+                <button type="button" id="tab-login-direct" onclick="switchLoginTab('direct')"
+                    class="py-2 px-3 rounded-xl transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-slate-200 font-bold">
+                    <i class="fa-solid fa-key text-xs"></i>
+                    <span>Password</span>
+                </button>
+            </div>
+
+            <!-- 1-Click SSO View -->
+            <div id="view-login-sso" class="space-y-3.5 relative z-10">
                 <button onclick="loginWithSsoRedirect()"
-                    class="w-full py-3.5 px-4 rounded-2xl font-bold text-xs bg-indigo-600 hover:bg-indigo-500 text-white flex items-center justify-center gap-2.5 transition shadow-lg shadow-indigo-600/30 active:scale-98">
+                    class="w-full py-3.5 px-4 rounded-2xl font-black text-xs sm:text-sm bg-gradient-to-r from-indigo-600 via-indigo-500 to-sky-500 hover:from-indigo-500 hover:to-sky-400 text-white flex items-center justify-center gap-2.5 transition shadow-lg shadow-indigo-600/30 active:scale-98 border border-indigo-400/30">
                     <i class="fa-solid fa-arrow-up-right-from-square text-sm"></i>
                     <span>Masuk via AuthHub SSO (1-Klik)</span>
                 </button>
-
-                <div class="flex items-center gap-2 text-slate-500 text-[10px] font-bold">
-                    <div class="flex-1 border-t border-slate-800"></div>
-                    <span>ATAU MASUKKAN KREDENSIAL ADMIN</span>
-                    <div class="flex-1 border-t border-slate-800"></div>
+                <p class="text-[11px] text-center text-slate-400 leading-relaxed px-2">
+                    Masuk otomatis secara instan tanpa mengetik ulang kata sandi jika sudah login di pusat <b>auth.josapratama.com</b>.
+                </p>
+                <div class="text-center pt-1">
+                    <button type="button" onclick="switchLoginTab('direct')" class="text-[11px] text-indigo-400 hover:text-indigo-300 underline font-medium">
+                        Atau login dengan username & password lokal &rarr;
+                    </button>
                 </div>
+            </div>
 
-                <!-- Direct SSO Credentials Form -->
+            <!-- Direct Credentials Form View (Default Tersembunyi di Tab Password) -->
+            <div id="view-login-direct" class="hidden space-y-3 relative z-10">
                 <form id="form-gate-login" onsubmit="event.preventDefault(); submitGateLogin();" class="space-y-3">
                     <div>
                         <label class="text-[10px] font-bold text-slate-400 block mb-1 uppercase tracking-wider">Username / Email Admin</label>
@@ -111,7 +139,7 @@
                 </form>
             </div>
 
-            <div class="text-center pt-2 text-[10px] text-slate-500 relative z-10">
+            <div class="text-center pt-1 text-[10px] text-slate-500 relative z-10 border-t border-slate-800/80">
                 <span>Ekosistem Mini VPS &bull; Terhubung ke <b>auth.josapratama.com</b></span>
             </div>
         </div>
@@ -120,87 +148,123 @@
     <!-- 2. MAIN APPLICATION (Default Tersembunyi Sampai SSO Terverifikasi) -->
     <div id="app-dashboard" class="hidden">
 
-    <!-- Top Navigation Header -->
+    <!-- Top Navigation Header (Single-Line Compact Sticky Navbar) -->
     <header
-        class="border-b border-slate-800/80 bg-slate-900/80 backdrop-blur sticky top-0 z-40 px-4 lg:px-8 py-3 flex flex-wrap items-center justify-between gap-3">
-        <div class="flex items-center gap-3">
+        class="border-b border-slate-800/80 bg-slate-900/90 backdrop-blur sticky top-0 z-40 px-3 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-2 sm:gap-3">
+        <div class="flex items-center gap-2.5 sm:gap-3 shrink-0">
             <div
-                class="h-10 w-10 rounded-2xl bg-gradient-to-tr from-sky-600 to-blue-500 flex items-center justify-center text-white shadow-lg shadow-sky-500/20 shrink-0">
-                <i class="fa-solid fa-cloud-bolt text-lg"></i>
+                class="h-9 w-9 sm:h-10 sm:w-10 rounded-2xl bg-gradient-to-tr from-sky-600 via-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-lg shadow-sky-500/20 ring-2 ring-sky-500/20 shrink-0">
+                <i class="fa-solid fa-cloud-bolt text-base sm:text-lg"></i>
             </div>
             <div>
-                <div class="flex items-center gap-2">
-                    <span class="font-extrabold text-base text-white tracking-wide">Huawei Cloud Wi-Fi</span>
+                <div class="flex items-center gap-1.5 sm:gap-2">
+                    <span class="font-extrabold text-sm sm:text-base text-white tracking-wide">Huawei Cloud Wi-Fi</span>
                     <span id="agent-badge"
-                        class="text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 flex items-center gap-1.5">
+                        class="text-[9px] sm:text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-slate-700 flex items-center gap-1.5">
                         <span id="agent-dot" class="h-1.5 w-1.5 rounded-full bg-slate-500"></span>
-                        <span id="agent-text">Memeriksa Agent...</span>
+                        <span id="agent-text" class="hidden sm:inline">Memeriksa Agent...</span>
                     </span>
                     <span id="user-role-badge"
-                        class="text-[10px] uppercase font-extrabold px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center gap-1">
-                        <i class="fa-solid fa-crown text-[9px]"></i>
+                        class="text-[9px] sm:text-[10px] uppercase font-extrabold px-1.5 sm:px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 flex items-center gap-1">
+                        <i class="fa-solid fa-crown text-[8px] sm:text-[9px]"></i>
                         <span id="user-role-text">Admin</span>
                     </span>
                 </div>
-                <p class="text-[11px] text-slate-400">HG8145V5 &bull; Enterprise Cloud Network & Security Hub</p>
+                <p class="text-[10px] text-slate-400 hidden md:block">HG8145V5 &bull; Enterprise Cloud Network & Security Hub</p>
             </div>
         </div>
 
         <!-- Header Quick Action Bar -->
-        <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div class="flex items-center gap-1.5 sm:gap-2">
             <!-- AI Network Copilot Button -->
             <button onclick="openAiCopilotModal()"
-                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-black bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white shadow-lg shadow-indigo-500/25 transition active:scale-95 border border-indigo-400/40"
+                class="flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs font-black bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white shadow-md shadow-indigo-500/25 transition active:scale-95 border border-indigo-400/40"
                 title="AI Copilot: Asisten Tanya Kuota, Redaman Optik, WoL & Perintah Wi-Fi">
                 <i class="fa-solid fa-robot text-amber-300"></i>
-                <span>AI Copilot</span>
-                <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                <span class="hidden sm:inline">AI Copilot</span>
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
             </button>
 
-            <!-- Network Topology & RSSI Heatmap Button -->
-            <button onclick="openTopologyModal()"
-                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 transition shadow-sm"
-                title="Diagram Topologi Jaringan & Peta Kekuatan Sinyal RSSI">
-                <i class="fa-solid fa-diagram-project"></i>
-                <span class="hidden sm:inline">Topologi & Sinyal</span>
+            <!-- AuthHub SSO Profile / Status -->
+            <button id="btn-sso-status" onclick="openSsoModal()"
+                class="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition shadow-sm"
+                title="Autentikasi Pusat AuthHub SSO (Khusus Admin)">
+                <i id="icon-sso" class="fa-solid fa-shield-halved text-indigo-400"></i>
+                <span id="text-sso-user">Josa Pratama</span>
             </button>
 
-            <!-- Wi-Fi Threat Defense Button -->
-            <button onclick="openThreatModal()"
-                class="admin-only flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition shadow-sm"
-                title="Wi-Fi Threat Defense: Deteksi ARP Spoofing & Penyusup">
-                <i class="fa-solid fa-shield-virus"></i>
-                <span class="hidden sm:inline">Threats</span>
-                <span id="badge-threats-count" class="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500/20 text-rose-300 font-mono font-bold">0</span>
+            <!-- PIN Lock Status -->
+            <button id="btn-pin-status" onclick="openPinModal()"
+                class="admin-only hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition shadow-sm"
+                title="Status PIN Keamanan Step-Up">
+                <i id="icon-lock" class="fa-solid fa-lock text-amber-400 text-xs"></i>
+                <span id="text-pin-status">PIN: Terkunci</span>
+            </button>
+
+            <!-- Refresh Button -->
+            <button onclick="refreshData()"
+                class="h-8 w-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center justify-center transition active:scale-95"
+                title="Refresh Status Real-Time">
+                <i id="btn-refresh-icon" class="fa-solid fa-arrows-rotate text-xs"></i>
+            </button>
+
+            <!-- Control Hub (Semua Alat) Trigger Button -->
+            <button onclick="toggleControlHubDrawer(true)"
+                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold bg-indigo-600 hover:bg-indigo-500 text-white border border-indigo-400/40 shadow-md shadow-indigo-600/30 transition active:scale-95"
+                title="Buka Pusat Kontrol & Semua Alat (16+ Fitur)">
+                <i class="fa-solid fa-table-cells-large text-xs"></i>
+                <span>Menu Alat</span>
+            </button>
+        </div>
+    </header>
+
+    <!-- Quick Action Ribbon (Single-Line Horizontal Swipeable Navigation) -->
+    <nav class="border-b border-slate-800/80 bg-slate-900/60 backdrop-blur sticky top-14 sm:top-16 z-30 px-3 sm:px-6 lg:px-8 shadow-sm">
+        <div class="flex items-center gap-2 overflow-x-auto no-scrollbar py-2 text-xs whitespace-nowrap">
+            <!-- Speedtest Button -->
+            <button onclick="openSpeedtestModal()"
+                class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 transition shrink-0 active:scale-95"
+                title="Uji Kecepatan Download & Upload Riil">
+                <i class="fa-solid fa-gauge-high"></i>
+                <span>Speedtest</span>
             </button>
 
             <!-- App & Web Activity Monitor -->
             <button onclick="openActivityOverviewModal()"
-                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 transition shadow-sm"
+                class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 transition shrink-0 active:scale-95"
                 title="Pemantau Aktivitas Web & Aplikasi yang Dibuka di Wi-Fi">
                 <i class="fa-solid fa-chart-pie"></i>
-                <span class="hidden sm:inline">Pantau Aplikasi</span>
+                <span>Pantau Aplikasi</span>
             </button>
 
-            <!-- Speedtest Button -->
-            <button onclick="openSpeedtestModal()"
-                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 transition shadow-sm"
-                title="Uji Kecepatan Download & Upload Riil">
-                <i class="fa-solid fa-gauge-high"></i>
-                <span class="hidden sm:inline">Speedtest</span>
+            <!-- Network Topology & RSSI Heatmap Button -->
+            <button onclick="openTopologyModal()"
+                class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-400 border border-cyan-500/30 transition shrink-0 active:scale-95"
+                title="Diagram Topologi Jaringan & Peta Kekuatan Sinyal RSSI">
+                <i class="fa-solid fa-diagram-project"></i>
+                <span>Topologi</span>
             </button>
 
-            <!-- 1-Click VIP Isolation Button (Admin Only) -->
+            <!-- Wi-Fi Threat Defense Button -->
+            <button onclick="openThreatModal()"
+                class="admin-only flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/30 transition shrink-0 active:scale-95"
+                title="Wi-Fi Threat Defense: Deteksi ARP Spoofing & Penyusup">
+                <i class="fa-solid fa-shield-virus"></i>
+                <span>Threats</span>
+                <span id="badge-threats-count" class="px-1.5 py-0.2 rounded-full text-[10px] bg-rose-500/20 text-rose-300 font-mono font-bold">0</span>
+            </button>
+
+            <!-- 1-Click VIP Isolation Button -->
             <button id="btn-vip-isolation" onclick="toggleVipIsolation()"
-                class="admin-only flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition shadow-sm bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700"
+                class="admin-only flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 active:scale-95"
                 title="Putus semua tamu & umum, alokasikan bandwidth 100% untuk Keluarga">
                 <i id="icon-vip-isolation" class="fa-solid fa-shield-cat text-indigo-400"></i>
-                <span id="text-vip-isolation">Prioritas VIP: Off</span>
+                <span id="text-vip-isolation">VIP: Off</span>
             </button>
 
             <!-- 1-Click Gaming & Work Boost Button -->
             <button id="btn-boost-mode" onclick="openBoostModal()"
-                class="admin-only flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition shadow-sm bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30"
+                class="admin-only flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition shrink-0 bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30 active:scale-95"
                 title="Gaming / Work Boost: Prioritaskan latensi dan unthrottle bandwidth untuk perangkat target">
                 <i class="fa-solid fa-bolt text-sky-400"></i>
                 <span id="text-boost-mode">Boost: Off</span>
@@ -208,124 +272,291 @@
 
             <!-- Eco Night Mode Button -->
             <button id="btn-eco-mode" onclick="openEcoModeModal()"
-                class="admin-only flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition shadow-sm bg-teal-500/10 hover:bg-teal-500/20 text-teal-400 border border-teal-500/30"
+                class="admin-only flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold transition shrink-0 bg-teal-500/10 hover:bg-teal-500/20 text-teal-400 border border-teal-500/30 active:scale-95"
                 title="Eco Night Mode: Jadwal otomatis matikan radio Wi-Fi tengah malam untuk hemat daya & anti-radiasi">
                 <i class="fa-solid fa-leaf text-teal-400"></i>
                 <span id="text-eco-mode">Eco: Off</span>
             </button>
 
-            <!-- Local DNS Hostnames (.home / .lan) -->
-            <button onclick="openLocalDnsModal()"
-                class="admin-only flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-500/10 hover:bg-indigo-500/20 text-indigo-400 border border-indigo-500/30 transition shadow-sm"
-                title="Local DNS Manager: Nama domain ramah (pi.home, router.home) tanpa hafalkan IP">
-                <i class="fa-solid fa-network-wired"></i>
-                <span class="hidden sm:inline">Local DNS</span>
-            </button>
-
-            <!-- Guest Voucher Codes -->
-            <button onclick="openVoucherModal()"
-                class="admin-only flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-500/10 hover:bg-amber-500/20 text-amber-400 border border-amber-500/30 transition shadow-sm"
-                title="Voucher Generator: Buat kode voucher 6-digit untuk akses internet tamu">
-                <i class="fa-solid fa-ticket"></i>
-                <span class="hidden sm:inline">Voucher</span>
-            </button>
-
-            <!-- Multi-Channel Webhook Notifications -->
-            <button onclick="openWebhookModal()"
-                class="admin-only flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-violet-500/10 hover:bg-violet-500/20 text-violet-400 border border-violet-500/30 transition shadow-sm"
-                title="Webhook Notifikasi: Teruskan peringatan darurat ke Discord / Webhook eksternal">
-                <i class="fa-solid fa-bullhorn"></i>
-                <span class="hidden sm:inline">Webhook</span>
-            </button>
-
-            <!-- DNS AdBlock & Filter -->
-            <button onclick="openDnsFilterModal()"
-                class="admin-only flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition shadow-sm"
-                title="DNS AdBlocker & Filter Konten Anak">
-                <i class="fa-solid fa-shield-halved"></i>
-                <span class="hidden sm:inline">AdBlock</span>
+            <!-- Wi-Fi QR Code Button -->
+            <button onclick="openQrModal()"
+                class="flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30 transition shrink-0 active:scale-95"
+                title="Buat QR Code Wi-Fi untuk Tamu">
+                <i class="fa-solid fa-qrcode"></i>
+                <span>QR Tamu</span>
             </button>
 
             <!-- Bedtime / Parental Control Schedule -->
             <button onclick="openScheduleModal()"
-                class="admin-only flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 border border-purple-500/30 transition shadow-sm"
+                class="admin-only flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-semibold bg-purple-500/10 hover:bg-purple-500/20 text-purple-400 border border-purple-500/30 transition shrink-0 active:scale-95"
                 title="Jadwal Jam Tidur & Parental Control">
                 <i class="fa-solid fa-moon"></i>
-                <span class="hidden sm:inline">Jadwal</span>
+                <span>Jadwal</span>
                 <span id="badge-schedules-count"
                     class="px-1.5 py-0.2 rounded-full text-[10px] bg-purple-500/20 text-purple-300 font-mono font-bold">0</span>
             </button>
 
-            <!-- Wi-Fi Channel Analyzer -->
-            <button onclick="openChannelModal()"
-                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30 transition shadow-sm"
-                title="Analisis Saluran & Interferensi Wi-Fi">
-                <i class="fa-solid fa-tower-broadcast"></i>
-                <span class="hidden sm:inline">Saluran</span>
-            </button>
-
-            <!-- Wi-Fi QR Code -->
-            <button onclick="openQrModal()"
-                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-sky-500/10 hover:bg-sky-500/20 text-sky-400 border border-sky-500/30 transition shadow-sm"
-                title="Buat QR Code Wi-Fi untuk Tamu">
-                <i class="fa-solid fa-qrcode"></i>
-                <span class="hidden sm:inline">QR Wi-Fi</span>
-            </button>
-
-            <!-- Export Reports -->
-            <button onclick="openExportModal()"
-                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition shadow-sm"
-                title="Export Bukti Laporan Fiber Telkom">
-                <i class="fa-solid fa-file-export"></i>
-                <span class="hidden sm:inline">Laporan</span>
-            </button>
-
-            <!-- Activity Logs -->
-            <button onclick="openLogsModal()"
-                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 transition shadow-sm"
-                title="Riwayat Log Aktivitas">
-                <i class="fa-solid fa-list-check"></i>
-                <span class="hidden sm:inline">Log</span>
-            </button>
-
-            <!-- Telegram & Voice Settings -->
-            <button onclick="openTelegramModal()"
-                class="admin-only flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 transition shadow-sm"
-                title="Pengaturan Notifikasi & Suara Speaker">
-                <i class="fa-solid fa-sliders"></i>
-                <span class="hidden sm:inline">Notif</span>
-            </button>
-
             <!-- PWA Install Button -->
             <button id="btn-pwa-install" onclick="installPWA()"
-                class="hidden flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-400 text-white transition shadow-sm">
+                class="hidden flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-sky-500 hover:bg-sky-400 text-white transition shrink-0 active:scale-95">
                 <i class="fa-solid fa-download"></i>
                 <span>Install</span>
             </button>
 
-            <!-- AuthHub SSO Profile / Login Button -->
-            <button id="btn-sso-status" onclick="openSsoModal()"
-                class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-indigo-500/15 hover:bg-indigo-500/25 text-indigo-300 border border-indigo-500/30 transition shadow-sm"
-                title="Autentikasi Pusat AuthHub SSO (Khusus Admin)">
-                <i id="icon-sso" class="fa-solid fa-shield-halved text-indigo-400"></i>
-                <span id="text-sso-status">Admin SSO</span>
-            </button>
-
-            <!-- PIN Lock Status -->
-            <button id="btn-pin-status" onclick="openPinModal()"
-                class="flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition shadow-sm">
-                <i id="icon-lock" class="fa-solid fa-lock text-amber-400"></i>
-                <span id="text-pin-status">PIN: Terkunci</span>
-            </button>
-
-            <!-- Refresh Button -->
-            <button onclick="refreshData()"
-                class="h-8 w-8 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 flex items-center justify-center transition"
-                title="Refresh">
-                <i id="btn-refresh-icon" class="fa-solid fa-arrows-rotate text-xs"></i>
+            <!-- More All Tools in Ribbon -->
+            <button onclick="toggleControlHubDrawer(true)"
+                class="flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-extrabold bg-slate-800 hover:bg-slate-700 text-indigo-300 border border-indigo-500/30 transition shrink-0 active:scale-95">
+                <i class="fa-solid fa-ellipsis"></i>
+                <span>Semua Alat &rarr;</span>
             </button>
         </div>
-    </header>
+    </nav>
+
+    <!-- Slide-Over Control Hub Drawer (Pusat Kontrol & Alat Lengkap) -->
+    <div id="drawer-control-hub" class="hidden fixed inset-0 z-50 overflow-hidden">
+        <!-- Backdrop -->
+        <div class="fixed inset-0 bg-slate-950/80 backdrop-blur-sm transition-opacity" onclick="toggleControlHubDrawer(false)"></div>
+
+        <!-- Drawer Content -->
+        <div class="fixed inset-y-0 right-0 max-w-full flex pl-6 sm:pl-10">
+            <div class="w-screen max-w-md bg-slate-900 border-l border-slate-800 shadow-2xl flex flex-col justify-between">
+                <!-- Drawer Header -->
+                <div class="p-5 border-b border-slate-800 flex items-center justify-between bg-slate-900/95 sticky top-0 z-10">
+                    <div class="flex items-center gap-3">
+                        <div class="h-10 w-10 rounded-2xl bg-indigo-600/20 border border-indigo-500/30 text-indigo-400 flex items-center justify-center text-lg">
+                            <i class="fa-solid fa-table-cells-large"></i>
+                        </div>
+                        <div>
+                            <h3 class="font-extrabold text-white text-base">Pusat Kontrol & Alat</h3>
+                            <p class="text-[11px] text-slate-400">Semua fitur kontrol & diagnostik router</p>
+                        </div>
+                    </div>
+                    <button onclick="toggleControlHubDrawer(false)"
+                        class="h-8 w-8 rounded-xl bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center transition active:scale-95">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- Drawer Body (Categorized Tools Grid) -->
+                <div class="p-5 overflow-y-auto space-y-6 flex-1">
+                    <!-- 1. Jaringan & Performa -->
+                    <div class="space-y-2.5">
+                        <h4 class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-gauge-high text-amber-400"></i>
+                            <span>Jaringan & Performa</span>
+                        </h4>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button onclick="toggleControlHubDrawer(false); openSpeedtestModal();"
+                                class="p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-amber-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-gauge-high"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Speedtest Riil</span>
+                                <span class="text-[10px] text-slate-400 block">Uji Ookla & riwayat</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openActivityOverviewModal();"
+                                class="p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-indigo-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-chart-pie"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Pantau Aplikasi</span>
+                                <span class="text-[10px] text-slate-400 block">Web & traffic riil</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openTopologyModal();"
+                                class="p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-cyan-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-cyan-500/10 text-cyan-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-diagram-project"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Topologi Sinyal</span>
+                                <span class="text-[10px] text-slate-400 block">Peta RSSI & device</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openChannelModal();"
+                                class="p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-sky-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-sky-500/10 text-sky-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-tower-broadcast"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Analisis Saluran</span>
+                                <span class="text-[10px] text-slate-400 block">Interferensi 2.4G/5G</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 2. Keamanan & Proteksi -->
+                    <div class="space-y-2.5">
+                        <h4 class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-shield-virus text-rose-400"></i>
+                            <span>Keamanan & Proteksi</span>
+                        </h4>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button onclick="toggleControlHubDrawer(false); openThreatModal();"
+                                class="admin-only p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-rose-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-rose-500/10 text-rose-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-shield-virus"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Threat Defense</span>
+                                <span class="text-[10px] text-slate-400 block">Deteksi penyusup ARP</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openDnsFilterModal();"
+                                class="admin-only p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-emerald-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-shield-halved"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">DNS AdBlock</span>
+                                <span class="text-[10px] text-slate-400 block">Filter iklan & dewasa</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openScheduleModal();"
+                                class="admin-only p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-purple-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-purple-500/10 text-purple-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-moon"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Jadwal Tidur</span>
+                                <span class="text-[10px] text-slate-400 block">Parental curfew jam</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); toggleVipIsolation();"
+                                class="admin-only p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-indigo-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-shield-cat"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Prioritas VIP</span>
+                                <span class="text-[10px] text-slate-400 block">Isolasi tamu/umum</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 3. Optimasi & Mode Cerdas -->
+                    <div class="space-y-2.5">
+                        <h4 class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-bolt text-sky-400"></i>
+                            <span>Mode Cerdas & Akselerasi</span>
+                        </h4>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button onclick="toggleControlHubDrawer(false); openBoostModal();"
+                                class="admin-only p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-sky-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-sky-500/10 text-sky-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-bolt"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Gaming Boost</span>
+                                <span class="text-[10px] text-slate-400 block">Prioritas latensi rendah</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openEcoModeModal();"
+                                class="admin-only p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-teal-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-teal-500/10 text-teal-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-leaf"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Eco Night Mode</span>
+                                <span class="text-[10px] text-slate-400 block">Hemat daya tengah malam</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openAiCopilotModal();"
+                                class="p-3 rounded-2xl bg-gradient-to-r from-violet-600/20 to-indigo-600/20 border border-indigo-500/40 text-left transition space-y-1 group col-span-2">
+                                <div class="flex items-center gap-2">
+                                    <div class="h-7 w-7 rounded-xl bg-indigo-600 text-white flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                        <i class="fa-solid fa-robot text-amber-300"></i>
+                                    </div>
+                                    <div>
+                                        <span class="text-xs font-bold text-white block">AI Network Copilot</span>
+                                        <span class="text-[10px] text-slate-400 block">Tanya kuota, redaman, diagnosis & kontrol suara</span>
+                                    </div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 4. Akses Tamu & Integrasi -->
+                    <div class="space-y-2.5">
+                        <h4 class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                            <i class="fa-solid fa-sliders text-indigo-400"></i>
+                            <span>Akses Tamu & Integrasi</span>
+                        </h4>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button onclick="toggleControlHubDrawer(false); openQrModal();"
+                                class="p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-sky-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-sky-500/10 text-sky-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-qrcode"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">QR Code Wi-Fi</span>
+                                <span class="text-[10px] text-slate-400 block">Scan connect tamu</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openVoucherModal();"
+                                class="admin-only p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-amber-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-amber-500/10 text-amber-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-ticket"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Voucher Tamu</span>
+                                <span class="text-[10px] text-slate-400 block">Generate kode kuota</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openLocalDnsModal();"
+                                class="admin-only p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-indigo-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-network-wired"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Local DNS</span>
+                                <span class="text-[10px] text-slate-400 block">Domain .home & .lan</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openWebhookModal();"
+                                class="admin-only p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-violet-500/40 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-violet-500/10 text-violet-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-bullhorn"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Webhook Alerts</span>
+                                <span class="text-[10px] text-slate-400 block">Discord & custom HTTP</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openExportModal();"
+                                class="p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-slate-700 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-slate-800 text-slate-300 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-file-export"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Laporan Optik</span>
+                                <span class="text-[10px] text-slate-400 block">Bukti teknisi Telkom</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openLogsModal();"
+                                class="p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-slate-700 text-left transition space-y-1 group">
+                                <div class="h-7 w-7 rounded-xl bg-slate-800 text-slate-300 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                    <i class="fa-solid fa-list-check"></i>
+                                </div>
+                                <span class="text-xs font-bold text-white block">Log Aktivitas</span>
+                                <span class="text-[10px] text-slate-400 block">Audit histori sistem</span>
+                            </button>
+
+                            <button onclick="toggleControlHubDrawer(false); openTelegramModal();"
+                                class="admin-only p-3 rounded-2xl bg-slate-950/60 border border-slate-800 hover:border-emerald-500/40 text-left transition space-y-1 group col-span-2">
+                                <div class="flex items-center gap-2">
+                                    <div class="h-7 w-7 rounded-xl bg-emerald-500/10 text-emerald-400 flex items-center justify-center text-xs group-hover:scale-110 transition">
+                                        <i class="fa-solid fa-sliders"></i>
+                                    </div>
+                                    <div>
+                                        <span class="text-xs font-bold text-white block">Notifikasi Telegram & Suara Speaker</span>
+                                        <span class="text-[10px] text-slate-400 block">Bot alert darurat & TTS bahasa Indonesia Raspberry Pi</span>
+                                    </div>
+                                </div>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Drawer Footer -->
+                <div class="p-4 border-t border-slate-800 bg-slate-950/80 flex items-center justify-between text-xs text-slate-400">
+                    <div class="flex items-center gap-2">
+                        <span class="h-2 w-2 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span>Cloud VPS Online &bull; Huawei HG8145V5</span>
+                    </div>
+                    <button onclick="toggleControlHubDrawer(false)" class="text-xs font-bold text-indigo-400 hover:text-indigo-300">Tutup Menu &times;</button>
+                </div>
+            </div>
+        </div>
+    </div>
 
     <main class="max-w-6xl mx-auto px-4 lg:px-8 py-6 space-y-6">
 

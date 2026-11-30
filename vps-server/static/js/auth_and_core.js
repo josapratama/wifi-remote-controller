@@ -401,6 +401,49 @@ async function submitDirectSsoLogin() {
     return loginWithCredentials();
 }
 
+// Login Screen Tab Switcher (1-Klik SSO vs Password)
+function switchLoginTab(tab) {
+    const ssoView = document.getElementById("view-login-sso");
+    const directView = document.getElementById("view-login-direct");
+    const tabSso = document.getElementById("tab-login-sso");
+    const tabDirect = document.getElementById("tab-login-direct");
+
+    if (tab === "sso") {
+        if (ssoView) ssoView.classList.remove("hidden");
+        if (directView) directView.classList.add("hidden");
+        if (tabSso) {
+            tabSso.className = "py-2 px-3 rounded-xl transition flex items-center justify-center gap-2 bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold";
+        }
+        if (tabDirect) {
+            tabDirect.className = "py-2 px-3 rounded-xl transition flex items-center justify-center gap-2 text-slate-400 hover:text-slate-200 font-bold";
+        }
+    } else {
+        if (ssoView) ssoView.classList.add("hidden");
+        if (directView) directView.classList.remove("hidden");
+        if (tabDirect) {
+            tabDirect.className = "py-2 px-3 rounded-xl transition flex items-center justify-center gap-2 bg-indigo-600 text-white shadow-md shadow-indigo-600/30 font-bold";
+        }
+        if (tabSso) {
+            tabSso.className = "py-2 px-3 rounded-xl transition flex items-center justify-center gap-2 text-slate-400 hover:text-slate-200 font-bold";
+        }
+    }
+}
+
+// Mobile & Quick Control Hub Drawer
+function toggleControlHubDrawer(forceOpen) {
+    const drawer = document.getElementById("drawer-control-hub");
+    if (!drawer) return;
+    const isHidden = drawer.classList.contains("hidden");
+    const shouldOpen = forceOpen !== undefined ? forceOpen : isHidden;
+    if (shouldOpen) {
+        drawer.classList.remove("hidden");
+        document.body.style.overflow = "hidden";
+    } else {
+        drawer.classList.add("hidden");
+        document.body.style.overflow = "";
+    }
+}
+
 // Fullscreen Auth Gate Login Handler (Wajib Login SSO)
 async function submitGateLogin() {
     const idEl = document.getElementById("gate-identifier");
