@@ -24,6 +24,8 @@ export function DeviceCard({ device }) {
   const signal = getSignalStrength(device.rssi);
   const isVip = Boolean(device.is_vip);
   const speedLimitMbps = Number(device.speed_limit_mbps || 0);
+  const distanceM = Number(device.distance_m || 0);
+  const maxDistanceM = Number(device.max_distance_m || 0);
   const isBoostTarget = routerData?.boost_mode?.active && routerData?.boost_mode?.target_mac?.toUpperCase() === String(device.mac || '').toUpperCase();
   const canSteer5g = Boolean(device.can_steer_5g || (!isBlocked && (String(band).includes('2.4') || String(band) === '2G') && (device.rssi >= -68)));
   const inDeadZone = Boolean(device.in_dead_zone || (device.rssi && device.rssi < -78));
@@ -108,6 +110,11 @@ export function DeviceCard({ device }) {
                 <Gauge className="w-2.5 h-2.5" /> {speedLimitMbps}M
               </span>
             )}
+            {maxDistanceM > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                Maks {maxDistanceM}m
+              </span>
+            )}
             {guestRemainingSec && (
               <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center gap-1">
                 <Clock className="w-2.5 h-2.5" /> {formatDuration(Math.ceil(guestRemainingSec / 60))}
@@ -144,8 +151,10 @@ export function DeviceCard({ device }) {
             <span className="font-bold text-slate-300">{band}</span>
           </div>
           <div>
-            <span className="text-[8px] text-slate-500 block uppercase">Sinyal</span>
-            <span className={`font-bold ${signal.color}`}>{signal.label}</span>
+            <span className="text-[8px] text-slate-500 block uppercase">Sinyal / Jarak</span>
+            <span className={`font-bold ${signal.color}`}>
+              {signal.label}{distanceM > 0 && !isBlocked ? ` (~${distanceM}m)` : ''}
+            </span>
           </div>
         </div>
 

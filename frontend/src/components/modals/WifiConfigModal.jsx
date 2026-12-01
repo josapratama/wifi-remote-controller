@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../common/Modal';
-import { Wifi, Save } from 'lucide-react';
+import { Wifi, Save, Radio } from 'lucide-react';
 import { advancedApi } from '../../api/advancedApi';
 
 export function WifiConfigModal() {
@@ -11,6 +11,8 @@ export function WifiConfigModal() {
   const [pass24, setPass24] = useState('');
   const [ssid5, setSsid5] = useState('');
   const [pass5, setPass5] = useState('');
+  const [txPower2g, setTxPower2g] = useState(100);
+  const [txPower5g, setTxPower5g] = useState(100);
   const [showPass, setShowPass] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -20,8 +22,29 @@ export function WifiConfigModal() {
       setSsid5(routerData?.wifi_5g?.ssid || '');
       setPass24('');
       setPass5('');
+      advancedApi.getTxPower().then((res) => {
+        if (res) {
+          if (res['2g']) setTxPower2g(Number(res['2g']));
+          if (res['5g']) setTxPower5g(Number(res['5g']));
+        }
+      }).catch(() => {});
     }
   }, [activeModal, routerData]);
+
+  const handleApplyTxPower = async (band, power) => {
+    setIsSaving(true);
+    try {
+      showToast(`Mengatur daya pancar Wi-Fi ${band} ke ${power}%...`, 'info');
+      await advancedApi.setTxPower(band, power);
+      if (band === '2G') setTxPower2g(power);
+      else setTxPower5g(power);
+      showToast(`Daya pancar Wi-Fi ${band} berhasil diatur ke ${power}%!`, 'success');
+    } catch (err) {
+      showToast(`Gagal atur TX Power: ${err.message}`, 'rose');
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -160,6 +183,63 @@ export function WifiConfigModal() {
           <span>{isSaving ? 'Menerapkan ke Modem...' : 'Simpan Konfigurasi Wi-Fi'}</span>
         </button>
       </form>
+
+      {/* TX Power / Coverage Radius Control */}
+      <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3">
+        <div className="flex items-center gap-2">
+          <Radio className="w-4 h-4 text-amber-400" />
+          <div>
+            <span className="text-xs font-bold text-white block">Daya Pancar Wi-Fi / Radius Jangkauan (TX Power)</span>
+            <span className="text-[10px] text-slate-400">
+              Turunkan persentase (mis. 20%–40%) untuk membatasi jangkauan fisik sinyal agar tidak tembus jauh ke luar ruangan.
+            </span>
+          </div>
+        </div>
+
+        <div className="space-y-2 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sky-400 font-bold w-16 shrink-0">2.4 GHz</span>
+            <div className="grid grid-cols-5 gap-1.5 flex-1">
+              {[20, 40, 60, 80, 100].map((pwr) => (
+                <button
+                  key={pwr}
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => handleApplyTxPower('2G', pwr)}
+                  className={`py-1.5 rounded-xl font-mono font-bold transition ${
+                    txPower2g === pwr
+                      ? 'bg-sky-600 text-white shadow-md'
+                      : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                  }`}
+                >
+                  {pwr}%
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-indigo-400 font-bold w-16 shrink-0">5 GHz</span>
+            <div className="grid grid-cols-5 gap-1.5 flex-1">
+              {[20, 40, 60, 80, 100].map((pwr) => (
+                <button
+                  key={pwr}
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() => handleApplyTxPower('5G', pwr)}
+                  className={`py-1.5 rounded-xl font-mono font-bold transition ${
+                    txPower5g === pwr
+                      ? 'bg-indigo-600 text-white shadow-md'
+                      : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'
+                  }`}
+                >
+                  {pwr}%
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
     </Modal>
   );
 }

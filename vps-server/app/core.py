@@ -148,6 +148,7 @@ dns_filter_config: Dict[str, Any] = {
 
 schedule_blocked_macs: set = set()
 schedule_warned_macs: set = set()
+distance_violation_counts: Dict[str, int] = {}
 vip_state: Dict[str, Any] = {"active": False, "macs": set()}
 boost_state: Dict[str, Any] = {"active": False, "target_mac": "", "expires_at": 0, "previous_limits": {}}
 optical_alert_sent: bool = False
@@ -812,6 +813,46 @@ async def run_background_scheduler(agent_manager):
                     ))
                 if q_changed:
                     save_quarantine()
+
+            # --- 4b-2. Per-Device Max Distance (RSSI Estimate) Auto-Blocker ---
+            if agent_manager.active_agent:
+                for d in agent_manager.latest_status.get("devices", []):
+                    d_mac = str(d.get("mac", "")).upper()
+                    if not d_mac or d.get("is_self") or d.get("is_blocked"):
+                        distance_violation_counts.pop(d_mac, None)
+                        continue
+                    meta = device_metadata.get(d_mac, {})
+                    max_dist = float(meta.get("max_distance_m") or 0)
+                    curr_dist = d.get("distance_m")
+                    if max_dist > 0 and curr_dist is not None and float(curr_dist) > 0:
+                        if float(curr_dist) > max_dist:
+                            distance_violation_counts[d_mac] = distance_violation_counts.get(d_mac, 0) + 1
+                            if distance_violation_counts[d_mac] >= 2:
+                                distance_violation_counts[d_mac] = 0
+                                d_name = meta.get("name") or d.get("hostname") or d_mac
+                                d_rssi = d.get("rssi", "-")
+                                add_log(
+                                    "security",
+                                    f"BATAS JARAK: {d_name} ({d_mac}) di luar jangkauan (~{curr_dist}m > batas {max_dist}m, RSSI {d_rssi} dBm). Akses diputus.",
+                                    "amber"
+                                )
+                                record_incident(
+                                    "distance_limit",
+                                    "warning",
+                                    f"Batas Jarak Terlampaui: {d_name}",
+                                    f"Estimasi jarak ~{curr_dist}m ({d_rssi} dBm) melebihi batas {max_dist}m."
+                                )
+                                await _send_agent_command(agent_manager, "block_device", {"mac": d_mac})
+                                d["is_blocked"] = True
+                                asyncio.create_task(send_telegram_notification(
+                                    f"📏 <b>BATAS JARAK PERANGKAT TERLAMPAUI</b>\n\n"
+                                    f"📱 <b>Perangkat:</b> {d_name} (<code>{d_mac}</code>)\n"
+                                    f"📍 <b>Estimasi Jarak:</b> ~{curr_dist} meter (RSSI {d_rssi} dBm)\n"
+                                    f"🚧 <b>Batas Maksimal:</b> {max_dist} meter\n\n"
+                                    f"Perangkat telah diputus otomatis. Buka blokir dari dashboard saat kembali mendekat."
+                                ))
+                        else:
+                            distance_violation_counts[d_mac] = 0
 
             # --- 4c. Uptime Incident Monitor & Hybrid Auto-Failover (IndiHome -> Starlink) ---
             net = agent_manager.latest_status.get("network_health", {})

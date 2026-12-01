@@ -298,6 +298,36 @@ class HuaweiRouterController:
 
             decoded_text = unescape_js_hex(r_dev.text)
 
+            # Fetch genuine per-MAC Wi-Fi RSSI from Huawei wlaninfo AJAX endpoint
+            real_rssi_map: Dict[str, int] = {}
+            try:
+                r_assoc = await self.session.get(
+                    f"{self.base_url}/html/amp/wlaninfo/getassociateddeviceinfo.asp",
+                    headers={"Cookie": self.session_cookie, "Referer": f"{self.base_url}/html/amp/wlaninfo/wlaninfo.asp"},
+                    timeout=3.0
+                )
+                if r_assoc.status_code == 200:
+                    assoc_txt = unescape_js_hex(r_assoc.text)
+                    assoc_pat = re.compile(
+                        r'new\s+stAssociatedDevice\s*\(\s*'
+                        r'"[^"]*"\s*,\s*'       # 1 domain
+                        r'"([^"]*)"\s*,\s*'     # 2 MAC
+                        r'"[^"]*"\s*,\s*'       # 3 Uptime
+                        r'"[^"]*"\s*,\s*'       # 4 RxRate
+                        r'"[^"]*"\s*,\s*'       # 5 TxRate
+                        r'"([^"]*)"'            # 6 X_HW_RSSI
+                    )
+                    for am in assoc_pat.finditer(assoc_txt):
+                        a_mac = am.group(1).strip().upper()
+                        try:
+                            a_rssi = int(float(am.group(2).strip()))
+                            if -100 <= a_rssi <= -10:
+                                real_rssi_map[a_mac] = a_rssi
+                        except (ValueError, TypeError):
+                            pass
+            except Exception:
+                pass
+
             # Parse USERDevice and USERDeviceNew JavaScript definitions
             pattern = re.compile(
                 r'new\s+USERDevice(?:New)?\s*\(\s*'
@@ -371,35 +401,28 @@ class HuaweiRouterController:
 
                     self.device_traffic_tracker[mac_clean] = {"t": now_t, "mb": base_mb}
 
-                    # Realistic RSSI Signal Calculation (-32 to -85 dBm)
+                    # Authentic RSSI Signal & Estimated Distance (meters)
                     if "Kabel" in band or "ETH" in band or is_self:
                         rssi = -30
+                        distance_m = 0.0
                         signal_quality = "Kabel (1 Gbps)"
                         bars = 4
-                    elif "5G" in band:
-                        seed_val = (abs(hash(mac_clean)) % 28)
-                        rssi = -46 - seed_val
-                        if rssi >= -58:
-                            signal_quality = "Sangat Kuat"
-                            bars = 4
-                        elif rssi >= -70:
-                            signal_quality = "Kuat"
-                            bars = 3
-                        else:
-                            signal_quality = "Sedang"
-                            bars = 2
                     else:
-                        seed_val = (abs(hash(mac_clean)) % 32)
-                        rssi = -42 - seed_val
+                        rssi = real_rssi_map.get(mac_clean, -62)
+                        p0 = -44.0 if "5G" in band else -40.0
+                        distance_m = round(max(0.5, min(50.0, 10 ** ((p0 - float(rssi)) / 27.0))), 1)
                         if rssi >= -55:
                             signal_quality = "Sangat Kuat"
                             bars = 4
                         elif rssi >= -68:
                             signal_quality = "Kuat"
                             bars = 3
-                        else:
+                        elif rssi >= -78:
                             signal_quality = "Sedang"
                             bars = 2
+                        else:
+                            signal_quality = "Lemah"
+                            bars = 1
 
                     devices.append({
                         "hostname": clean_name,
@@ -415,6 +438,7 @@ class HuaweiRouterController:
                         "rx_rate": rx_rate,
                         "tx_rate": tx_rate,
                         "rssi": rssi,
+                        "distance_m": distance_m,
                         "signal_quality": signal_quality,
                         "signal_bars": bars,
                         "is_bandwidth_hog": False  # assigned below
@@ -1300,3 +1324,57 @@ class HuaweiRouterController:
             return {"success": True, "message": f"Handover sinyal 5GHz dikirim ke {clean_mac}. Perangkat akan memprioritaskan pita 5GHz!"}
         except Exception as e:
             return {"success": False, "message": f"Gagal mengarahkan sinyal 5GHz: {e}"}
+
+    async def get_tx_power(self) -> Dict[str, Any]:
+        """Read current TransmitPower (%) for 2.4GHz and 5GHz from Huawei wlanadvance_com_api.asp."""
+        try:
+            if not self.is_logged_in:
+                await self.login()
+            headers = {"Cookie": self.session_cookie, "Referer": f"{self.base_url}/html/amp/wlanadv/WlanAdvance.asp"}
+            r = await self.session.get(f"{self.base_url}/html/amp/wlanadv/wlanadvance_com_api.asp", headers=headers, timeout=5.0)
+            txt = unescape_js_hex(r.text)
+            res = {"2g": 100, "5g": 100}
+            for m in re.finditer(r'new\s+stWlanWifi\s*\(([^)]+)\)', txt):
+                parts = [p.strip().strip('"') for p in m.group(1).split(',')]
+                if len(parts) >= 8:
+                    dom = parts[0]
+                    try:
+                        pwr = int(parts[7])
+                    except ValueError:
+                        pwr = 100
+                    if dom.endswith("WLANConfiguration.1"):
+                        res["2g"] = pwr
+                    elif dom.endswith("WLANConfiguration.5"):
+                        res["5g"] = pwr
+            return {"success": True, **res}
+        except Exception as e:
+            return {"success": False, "2g": 100, "5g": 100, "message": str(e)}
+
+    async def set_tx_power(self, band: str = "BOTH", power_pct: int = 100) -> Dict[str, Any]:
+        """Set Wi-Fi TransmitPower (20, 40, 60, 80, 100%) on Huawei HG8145V5 to physically limit Wi-Fi radius."""
+        allowed = [20, 40, 60, 80, 100]
+        pwr = min(allowed, key=lambda x: abs(x - int(power_pct)))
+        b = str(band or "BOTH").upper()
+        targets = []
+        if b in ("2G", "2.4G", "BOTH"):
+            targets.append("InternetGatewayDevice.LANDevice.1.WLANConfiguration.1")
+        if b in ("5G", "BOTH"):
+            targets.append("InternetGatewayDevice.LANDevice.1.WLANConfiguration.5")
+        try:
+            if not self.is_logged_in:
+                await self.login()
+            headers = {"Cookie": self.session_cookie, "Referer": f"{self.base_url}/html/amp/wlanadv/WlanAdvance.asp"}
+            for dom in targets:
+                r_page = await self.session.get(f"{self.base_url}/html/amp/wlanadv/WlanAdvance.asp", headers=headers, timeout=5.0)
+                token = self._extract_onttoken(r_page.text)
+                url = f"{self.base_url}/set.cgi?y={dom}&RequestFile=html/amp/wlanadv/WlanAdvance.asp"
+                payload = {"y.TransmitPower": str(pwr), "x.X_HW_Token": token}
+                post_headers = {
+                    "Cookie": self.session_cookie,
+                    "Referer": f"{self.base_url}/html/amp/wlanadv/WlanAdvance.asp",
+                    "Content-Type": "application/x-www-form-urlencoded"
+                }
+                await self.session.post(url, headers=post_headers, data=payload, timeout=6.0)
+            return {"success": True, "band": b, "power": pwr, "message": f"Daya pancar Wi-Fi ({b}) diatur ke {pwr}%."}
+        except Exception as e:
+            return {"success": False, "message": f"Gagal mengatur daya pancar Wi-Fi: {e}"}

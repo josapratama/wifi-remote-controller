@@ -4,7 +4,7 @@ import { useApp } from '../../context/AppContext';
 import { Modal } from '../common/Modal';
 import {
   Settings, Shield, ShieldAlert, Zap, Gauge, Edit3, Tag,
-  Power, Clock, Lock, Flame, XCircle
+  Power, Clock, Lock, Flame, XCircle, Ruler
 } from 'lucide-react';
 import { routerApi } from '../../api/routerApi';
 import { formatMac, formatDuration } from '../../utils/formatters';
@@ -31,6 +31,7 @@ export function DeviceDetailModal() {
   const [group, setGroup] = useState('umum');
   const [isVip, setIsVip] = useState(false);
   const [speedLimitMbps, setSpeedLimitMbps] = useState(0);
+  const [maxDistanceM, setMaxDistanceM] = useState(0);
 
   // Parental limits state
   const [blockedApps, setBlockedApps] = useState([]);
@@ -50,6 +51,7 @@ export function DeviceDetailModal() {
       setGroup(selectedDevice.group || 'umum');
       setIsVip(Boolean(selectedDevice.is_vip));
       setSpeedLimitMbps(Number(selectedDevice.speed_limit_mbps || 0));
+      setMaxDistanceM(Number(selectedDevice.max_distance_m || 0));
 
       routerApi.getDeviceLimits(selectedDevice.mac).then((d) => {
         if (d) {
@@ -79,7 +81,8 @@ export function DeviceDetailModal() {
       await routerApi.updateDeviceMeta(selectedDevice.mac, {
         name: customName.trim(),
         group,
-        is_vip: isVip
+        is_vip: isVip,
+        max_distance_m: Number(maxDistanceM) || 0
       });
       await routerApi.setSpeedLimit(selectedDevice.mac, speedLimitMbps).catch((err) => {
         console.warn('Speed limit warning:', err.message);
@@ -269,6 +272,47 @@ export function DeviceDetailModal() {
                 </button>
               ))}
             </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
+                <Ruler className="w-3.5 h-3.5 text-indigo-400" />
+                <span>Batas Jarak Maksimal (Estimasi Sinyal RSSI)</span>
+              </label>
+              {selectedDevice.distance_m > 0 && (
+                <span className="text-[10px] font-mono text-sky-400">
+                  Saat ini: ~{selectedDevice.distance_m}m ({selectedDevice.rssi} dBm)
+                </span>
+              )}
+            </div>
+            <div className="grid grid-cols-5 gap-1.5">
+              {[
+                { val: 0, label: 'Bebas' },
+                { val: 5, label: '5 m' },
+                { val: 7, label: '7 m' },
+                { val: 10, label: '10 m' },
+                { val: 15, label: '15 m' }
+              ].map((dOpt) => (
+                <button
+                  key={dOpt.val}
+                  type="button"
+                  onClick={() => setMaxDistanceM(dOpt.val)}
+                  className={`py-2 rounded-xl text-xs font-semibold transition ${
+                    Number(maxDistanceM) === dOpt.val
+                      ? 'bg-indigo-600 text-white shadow-md shadow-indigo-600/30'
+                      : 'bg-slate-950/60 text-slate-400 hover:text-white border border-slate-800'
+                  }`}
+                >
+                  {dOpt.label}
+                </button>
+              ))}
+            </div>
+            {maxDistanceM > 0 && (
+              <p className="text-[10px] text-slate-400 leading-snug">
+                Estimasi jarak dihitung dari RSSI modem (dipengaruhi tembok/halangan). Jika melewati ~{maxDistanceM}m selama ±20 detik, perangkat diputus otomatis dan perlu dibuka manual saat kembali mendekat.
+              </p>
+            )}
           </div>
 
           <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-between">

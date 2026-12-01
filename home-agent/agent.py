@@ -852,6 +852,10 @@ async def run_agent():
                             res = await router.set_ont_auth_info(payload.get("loid", ""), payload.get("password", ""))
                         elif action == "set_dhcp_primary_dns":
                             res = await router.set_dhcp_primary_dns(payload.get("dns_ip", "192.168.100.184"))
+                        elif action == "get_tx_power":
+                            res = await router.get_tx_power()
+                        elif action == "set_tx_power":
+                            res = await router.set_tx_power(payload.get("band", "BOTH"), int(payload.get("power", 100)))
                         # ==============================================================================
                         # Dual-ISP (IndiHome + SpaceX Starlink) Handlers
                         # ==============================================================================

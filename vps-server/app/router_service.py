@@ -214,6 +214,7 @@ class AgentManager:
             d_copy["group"] = meta.get("group", "umum")
             d_copy["is_vip"] = bool(meta.get("is_vip", False))
             d_copy["speed_limit_mbps"] = float(meta.get("speed_limit_mbps", d_copy.get("speed_limit_mbps", 0.0)) or 0.0)
+            d_copy["max_distance_m"] = float(meta.get("max_distance_m", 0.0) or 0.0)
 
             # 5GHz Band Steering candidate check: on 2.4G with strong signal
             rssi_val = d_copy.get("rssi", -60)
@@ -571,6 +572,12 @@ async def edit_device_meta(mac: str, payload: dict):
     device_metadata[mac]["group"] = group
     if "is_vip" in payload:
         device_metadata[mac]["is_vip"] = bool(payload.get("is_vip"))
+    if "max_distance_m" in payload:
+        try:
+            dist_val = max(0.0, min(50.0, float(payload.get("max_distance_m") or 0.0)))
+        except (TypeError, ValueError):
+            dist_val = 0.0
+        device_metadata[mac]["max_distance_m"] = dist_val
 
     save_metadata()
     add_log("device", f"Profil perangkat {mac} diperbarui: Nama '{name}', Kategori '{group.capitalize()}'", "slate")
@@ -1769,6 +1776,28 @@ async def export_incidents_html():
 </head><body><h2>Laporan Riwayat Insiden & Uptime Jaringan</h2><p>Dicetak: {html.escape(get_wib_now_str())}</p>
 <table><thead><tr><th>Mulai</th><th>Selesai</th><th>Insiden</th><th>Detail</th><th>Status</th></tr></thead><tbody>{rows_html}</tbody></table>
 <script>window.print && window.print();</script></body></html>""")
+
+
+@router_service_router.get("/api/wifi/tx-power")
+async def get_wifi_tx_power_api():
+    """Read current Wi-Fi Transmit Power (%) from Huawei HG8145V5."""
+    return await manager.send_command_to_agent("get_tx_power", {})
+
+
+@router_service_router.post("/api/wifi/tx-power", dependencies=[Depends(require_stepup)])
+async def set_wifi_tx_power_api(payload: dict, request: Request):
+    """Set Wi-Fi Transmit Power (20-100%) to physically limit Wi-Fi coverage radius."""
+    band = str(payload.get("band", "BOTH")).upper()
+    try:
+        power = int(payload.get("power", 100))
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail="Nilai daya pancar tidak valid")
+    if power not in (20, 40, 60, 80, 100):
+        raise HTTPException(status_code=400, detail="Pilihan daya pancar: 20, 40, 60, 80, 100")
+    res = await manager.send_command_to_agent("set_tx_power", {"band": band, "power": power})
+    add_log("wifi", f"Admin mengatur daya pancar (TX Power) Wi-Fi {band} ke {power}%", "sky", ip=client_ip(request))
+    return res
+
 
 
 

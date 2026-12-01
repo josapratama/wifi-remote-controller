@@ -2,10 +2,15 @@
 import { apiClient } from './client';
 
 export const advancedApi = {
-  // Wi-Fi Configuration (SSID & Password)
+  // Wi-Fi Configuration (SSID, Password & TX Power)
   setWifiConfig: (config) => apiClient('/api/wifi/config', {
     method: 'POST',
     body: JSON.stringify(config)
+  }),
+  getTxPower: () => apiClient('/api/wifi/tx-power'),
+  setTxPower: (band, power) => apiClient('/api/wifi/tx-power', {
+    method: 'POST',
+    body: JSON.stringify({ band, power: Number(power) })
   }),
 
   // Channel Analysis & Scan
