@@ -6,103 +6,23 @@ import time
 import httpx
 from typing import Dict, Any, List
 
-def unescape_js_hex(s: str) -> str:
-    """Decode \\x2e -> ., \\x3a -> :, \\x2d -> -, \\x20 -> space"""
-    return re.sub(r'\\x([0-9a-fA-F]{2})', lambda m: chr(int(m.group(1), 16)), s)
+from controllers.base import BaseNetworkController
+from shared import (
+    unescape_js_hex,
+    estimate_distance_from_rssi,
+    OUI_VENDOR_DATABASE,
+    guess_vendor,
+)
 
-OUI_VENDOR_DATABASE = {
-    "2C:CF:67": "Raspberry Pi Foundation",
-    "B8:27:EB": "Raspberry Pi Foundation",
-    "DC:A6:32": "Raspberry Pi Foundation",
-    "E4:5F:01": "Raspberry Pi Foundation",
-    "9C:BF:CD": "Huawei Technologies",
-    "00:1E:10": "Huawei Technologies",
-    "20:F4:78": "Huawei Technologies",
-    "48:46:FB": "Huawei Technologies",
-    "B4:F1:DA": "Apple, Inc. (iPhone/iPad)",
-    "F0:18:98": "Apple, Inc. (iPhone/Mac)",
-    "F4:34:F0": "Apple, Inc. (Apple Watch/TV)",
-    "3C:06:30": "Apple, Inc.",
-    "A4:83:E7": "Apple, Inc.",
-    "DC:72:9B": "Samsung Electronics",
-    "F8:04:2E": "Samsung Electronics",
-    "5C:51:88": "Samsung Electronics",
-    "34:41:5D": "Samsung Galaxy",
-    "F0:D4:15": "Xiaomi Communications",
-    "64:CE:83": "Xiaomi / Redmi",
-    "78:11:DC": "Xiaomi / POCO",
-    "54:E4:BD": "Xiaomi Inc.",
-    "6A:1D:48": "OPPO Mobile",
-    "D8:13:99": "OPPO Mobile",
-    "AA:69:DF": "Vivo Mobile Corp",
-    "3C:CD:5D": "Vivo Mobile",
-    "7A:6A:BF": "Realme Mobile",
-    "E6:FE:BB": "Realme Mobile",
-    "EE:F5:FB": "Google LLC (Pixel/Nest)",
-    "0A:8F:45": "Google LLC (Chromecast)",
-    "1A:32:73": "Google LLC (Google Home)",
-    "3E:F0:31": "Sony PlayStation / Xperia",
-    "04:CF:4B": "LG Electronics (Smart TV)",
-    "42:47:7B": "TP-Link Corporation",
-    "9A:B9:D3": "Amazon Technologies (Echo/FireTV)",
-    "3A:65:45": "Espressif Inc. (ESP32 IoT)",
-    "D6:31:13": "Intel Corporate (Laptop Wi-Fi)",
-    "7E:25:09": "ASUSTek Computer (ROG/ZenBook)",
-    "BE:B3:9A": "Acer Inc.",
-    "92:05:74": "Lenovo Group Limited",
-    "24:28:FD": "Microsoft Surface / Xbox",
-    "C2:5A:A8": "HP Inc. (Laptop)",
-    "62:BB:C9": "Dell Inc.",
-    "D6:59:8A": "Nintendo Switch"
-}
 
-def guess_vendor(hostname: str, mac: str) -> str:
-    # 1. Match OUI Prefix (first 3 bytes, e.g. "AA:BB:CC")
-    clean_mac = (mac or "").upper().replace("-", ":")
-    prefix = ":".join(clean_mac.split(":")[:3])
-    if prefix in OUI_VENDOR_DATABASE:
-        return OUI_VENDOR_DATABASE[prefix]
-
-    # 2. Match Hostname Clues
-    h = (hostname or "").lower()
-    if any(k in h for k in ["redmi", "xiaomi", "poco"]):
-        return "Xiaomi"
-    if "samsung" in h:
-        return "Samsung"
-    if "oppo" in h:
-        return "OPPO"
-    if "vivo" in h:
-        return "Vivo"
-    if "realme" in h:
-        return "Realme"
-    if any(k in h for k in ["iphone", "ipad", "apple", "macbook", "ios"]):
-        return "Apple, Inc."
-    if any(k in h for k in ["laptop", "msft", "desktop", "pc", "windows"]):
-        return "Microsoft / PC"
-    if any(k in h for k in ["ubuntu", "linux", "debian", "raspberry"]):
-        return "Linux / Host"
-    if "infinix" in h:
-        return "Infinix"
-    if "huawei" in h:
-        return "Huawei"
-    if any(k in h for k in ["tv", "smarttv", "box", "media", "cast"]):
-        return "Smart TV / Media Box"
-
-    # 3. Check for Locally Administered (Randomized / Private MAC Address)
-    if len(clean_mac) >= 2:
-        second_char = clean_mac[1].upper()
-        if second_char in ["2", "6", "A", "E"]:
-            return "Perangkat Mobile (Private MAC)"
-
-    return "Wi-Fi Client"
-
-class HuaweiRouterController:
+class HuaweiRouterController(BaseNetworkController):
     """
     Direct Driver for Huawei HG8145V5 GPON ONT (INATELKOM2 / Indihome / Telkom).
     Authenticates, queries live connected WLAN & LAN devices, and manages MAC filtering.
     """
     def __init__(self, ip: str = "192.168.100.1", username: str = "Admin", password: str = "Admin123", auto_mock: bool = None):
         self.ip = ip.strip()
+        super().__init__(host=self.ip, port=80)
         self.base_url = f"http://{self.ip}"
         self.username = username
         self.password = password
@@ -409,8 +329,7 @@ class HuaweiRouterController:
                         bars = 4
                     else:
                         rssi = real_rssi_map.get(mac_clean, -62)
-                        p0 = -44.0 if "5G" in band else -40.0
-                        distance_m = round(max(0.5, min(50.0, 10 ** ((p0 - float(rssi)) / 27.0))), 1)
+                        distance_m = estimate_distance_from_rssi(rssi, band)
                         if rssi >= -55:
                             signal_quality = "Sangat Kuat"
                             bars = 4

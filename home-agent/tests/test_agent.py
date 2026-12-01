@@ -100,5 +100,25 @@ class RouterNoFakeDataTests(unittest.TestCase):
         self.assertTrue(all(p["status"] == "Unknown" for p in ports))
 
 
+class SharedAndStarlinkTests(unittest.TestCase):
+    def test_shared_network_utils(self):
+        from shared import unescape_js_hex, estimate_distance_from_rssi, guess_vendor
+        self.assertEqual(unescape_js_hex(r"192\x2e168\x2e1\x2e1"), "192.168.1.1")
+        self.assertGreater(estimate_distance_from_rssi(-75, "2.4GHz"), estimate_distance_from_rssi(-45, "2.4GHz"))
+        self.assertEqual(guess_vendor("iPhone-15", "00:00:00:00:00:01"), "Apple, Inc.")
+
+    def test_starlink_standby_when_unreachable(self):
+        try:
+            from controllers import StarlinkController
+        except Exception as e:
+            raise unittest.SkipTest(str(e))
+        sc = StarlinkController(dish_ip="203.0.113.1", dish_port=9200)
+        sc.is_reachable_sync = lambda timeout=0.8: False
+        data = asyncio.run(sc.get_status_and_telemetry())
+        self.assertFalse(data["online"])
+        self.assertEqual(data["state"], "STANDBY")
+        self.assertEqual(data["downlink_mbps"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()

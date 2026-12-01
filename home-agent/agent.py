@@ -10,8 +10,7 @@ import subprocess
 import time
 import httpx
 import websockets
-from huawei_controller import HuaweiRouterController
-from starlink_controller import StarlinkController
+from controllers import HuaweiRouterController, StarlinkController
 from app_activity_tracker import AppActivityTracker
 from traffic_shaper import TrafficShaper
 
