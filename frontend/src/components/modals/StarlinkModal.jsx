@@ -6,14 +6,20 @@ import { Satellite, Compass, ShieldAlert, Thermometer, ArrowDownToLine, ArrowUpT
 import { ispApi } from '../../api/ispApi';
 
 export function StarlinkModal() {
-  const { activeModal, setActiveModal, routerData, showToast, refreshData } = useApp();
+  const { activeModal, setActiveModal, routerData, showToast, refreshData, confirmAction } = useApp();
   const [isBusy, setIsBusy] = useState(false);
 
   const starlink = routerData?.starlink || {};
   const isOnline = starlink.online || starlink.connected || false;
 
   const handleStow = async () => {
-    if (!window.confirm('Ratakan antena parabola Starlink (Stow) sekarang? Antena akan dilipat datar.')) return;
+    const ok = await confirmAction({
+      title: 'Ratakan Antena Starlink (Stow)?',
+      message: 'Antena parabola Starlink akan dilipat datar untuk penyimpanan/transport dan koneksi satelit akan terputus.',
+      confirmText: 'Ya, Stow Antena',
+      variant: 'warning'
+    });
+    if (!ok) return;
     setIsBusy(true);
     try {
       showToast('Mengirim perintah Stow ke parabola Starlink...', 'info');
@@ -42,7 +48,13 @@ export function StarlinkModal() {
   };
 
   const handleReboot = async () => {
-    if (!window.confirm('Reboot terminal antena Starlink sekarang?')) return;
+    const ok = await confirmAction({
+      title: 'Reboot Terminal Starlink?',
+      message: 'Terminal antena Starlink akan memulai ulang dan membutuhkan waktu ±2-3 menit untuk terkoneksi kembali.',
+      confirmText: 'Ya, Reboot',
+      variant: 'danger'
+    });
+    if (!ok) return;
     setIsBusy(true);
     try {
       showToast('Mengirim sinyal reboot terminal Starlink...', 'warning');

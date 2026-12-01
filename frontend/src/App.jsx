@@ -23,6 +23,12 @@ import { EcoModeModal } from './components/modals/EcoModeModal';
 import { RouterAdvancedModal } from './components/modals/RouterAdvancedModal';
 import { AllToolsModal } from './components/modals/AllToolsModal';
 import { StepUpModal } from './components/modals/StepUpModal';
+import { CopilotModal } from './components/modals/CopilotModal';
+import { TopologyModal } from './components/modals/TopologyModal';
+import { DnsFilterModal } from './components/modals/DnsFilterModal';
+import { ActivityLogsModal } from './components/modals/ActivityLogsModal';
+import { SystemBackupModal } from './components/modals/SystemBackupModal';
+import { ConfirmDialog } from './components/common/ConfirmDialog';
 import { ToastContainer } from './components/common/ToastContainer';
 import { AuthGate } from './components/auth/AuthGate';
 import { RotateCw } from 'lucide-react';
@@ -66,7 +72,7 @@ export function App() {
 
       {/* 4. Main Body */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-8 py-6 space-y-6">
-        {/* Hero Banner with Master Panic Button & 4 Primary Metrics */}
+        {/* Hero Banner with Master Panic Button, VIP Mode & Interactive 2.4G/5G Toggles */}
         <HeroBanner />
 
         {/* 5-Column Network & ISP Diagnostics Grid */}
@@ -101,7 +107,7 @@ export function App() {
       <SpeedtestModal />
       <AppTrackerModal />
 
-      {/* Interactive Modals - Advanced Tools */}
+      {/* Interactive Modals - Advanced & Intelligence Suite */}
       <QrCodeModal />
       <WifiConfigModal />
       <ChannelScannerModal />
@@ -111,10 +117,16 @@ export function App() {
       <NotificationSettingsModal />
       <EcoModeModal />
       <RouterAdvancedModal />
+      <CopilotModal />
+      <TopologyModal />
+      <DnsFilterModal />
+      <ActivityLogsModal />
+      <SystemBackupModal />
       <AllToolsModal />
       <StepUpModal />
 
-      {/* Global Toast System */}
+      {/* Global Confirmation Dialog & Toast System */}
+      <ConfirmDialog />
       <ToastContainer />
     </div>
   );

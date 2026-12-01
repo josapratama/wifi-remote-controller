@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../common/Modal';
-import { Ticket, Copy, Trash2, CheckCircle2, Clock, Plus, Smartphone } from 'lucide-react';
+import { Ticket, Copy, Trash2, CheckCircle2, Plus } from 'lucide-react';
 import { voucherApi } from '../../api/voucherApi';
 import { VOUCHER_DURATIONS } from '../../utils/constants';
 
@@ -34,7 +34,7 @@ export function GuestVoucherModal() {
     setIsGenerating(true);
     try {
       showToast('Membuat kode voucher tamu...', 'info');
-      const res = await voucherApi.generateVouchers(duration, count);
+      await voucherApi.generateVouchers(duration, count);
       showToast(`${count} kode voucher berhasil dibuat!`, 'success');
       fetchVouchers();
     } catch (e) {
@@ -64,11 +64,16 @@ export function GuestVoucherModal() {
       showToast('Masukkan kode voucher terlebih dahulu!', 'amber');
       return;
     }
+    if (!selectedMac) {
+      showToast('Pilih perangkat target terlebih dahulu!', 'amber');
+      return;
+    }
     try {
       showToast('Mengaktifkan voucher untuk perangkat...', 'info');
       const res = await voucherApi.redeemVoucher(redeemCode.trim().toUpperCase(), selectedMac);
       showToast(res.message || 'Voucher berhasil diaktifkan!', 'success');
       setRedeemCode('');
+      setSelectedMac('');
       fetchVouchers();
       refreshData();
     } catch (e) {
@@ -134,7 +139,7 @@ export function GuestVoucherModal() {
           className="w-full py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-bold text-xs transition flex items-center justify-center gap-2 shadow-md shadow-amber-600/20 active:scale-98"
         >
           <Ticket className="w-4 h-4" />
-          <span>Buat Kode Voucher</span>
+          <span>{isGenerating ? 'Membuat Voucher...' : 'Buat Kode Voucher'}</span>
         </button>
       </div>
 
@@ -146,16 +151,16 @@ export function GuestVoucherModal() {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           <div>
-            <label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase">Perangkat</label>
+            <label className="text-[10px] font-bold text-slate-400 block mb-1 uppercase">Perangkat Target (Wajib)</label>
             <select
               value={selectedMac}
               onChange={(e) => setSelectedMac(e.target.value)}
               className="w-full bg-slate-900 border border-slate-700/80 rounded-xl p-2 text-xs text-white"
             >
-              <option value="">-- Pilih Perangkat (Opsional) --</option>
-              {devices.map((d) => (
+              <option value="">-- Pilih Perangkat --</option>
+              {devices.filter((d) => !d.is_self).map((d) => (
                 <option key={d.mac} value={d.mac}>
-                  {d.name || d.hostname || d.mac} {d.is_blocked ? '(Diblokir)' : ''}
+                  {d.custom_name || d.name || d.hostname || d.mac} {d.is_blocked ? '(Diblokir)' : ''}
                 </option>
               ))}
             </select>
@@ -185,7 +190,7 @@ export function GuestVoucherModal() {
       {/* 3. Active Vouchers List */}
       <div className="space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-slate-300">Daftar Kode Voucher Aktif</span>
+          <span className="text-xs font-bold text-slate-300">Daftar Kode Voucher</span>
           <span className="text-[10px] text-slate-500">{vouchers.length} Terdaftar</span>
         </div>
 
@@ -198,46 +203,40 @@ export function GuestVoucherModal() {
                   key={v.code}
                   className={`p-3 rounded-2xl border flex items-center justify-between gap-3 ${
                     isUsed
-                      ? 'bg-slate-950/40 border-slate-800/60 opacity-60'
-                      : 'bg-slate-900/80 border-slate-800'
+                      ? 'bg-slate-900/40 border-slate-800/70 opacity-75'
+                      : 'bg-slate-950/80 border-amber-500/25'
                   }`}
                 >
-                  <div className="flex items-center gap-3">
-                    <div className="p-2 rounded-xl bg-amber-500/10 text-amber-400 shrink-0">
-                      <Ticket className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-black font-mono tracking-wider text-amber-300">
-                          {v.code}
-                        </span>
-                        <span className={`px-2 py-0.2 rounded-full text-[9px] font-bold border ${
-                          isUsed
-                            ? 'bg-slate-800 text-slate-400 border-slate-700'
-                            : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
-                        }`}>
-                          {isUsed ? 'Sudah Ditukar' : 'Tersedia'}
-                        </span>
-                      </div>
-                      <span className="text-[10px] text-slate-400 flex items-center gap-1 mt-0.5">
-                        <Clock className="w-3 h-3" />
-                        {v.duration_minutes} Menit {isUsed ? `• ${v.redeemed_by}` : ''}
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono font-black text-sm text-amber-300 tracking-wider">{v.code}</span>
+                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${
+                        isUsed
+                          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30'
+                          : 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                      }`}>
+                        {isUsed ? 'TERPAKAI' : 'TERSEDIA'}
                       </span>
                     </div>
+                    <span className="text-[10px] text-slate-400 block mt-0.5">
+                      Durasi {v.duration_minutes} menit • {isUsed ? `Dipakai oleh ${v.redeemed_by}` : `Dibuat ${v.created_at || '-'}`}
+                    </span>
                   </div>
 
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleCopy(v.code)}
-                      className="p-2 text-slate-400 hover:text-white bg-slate-800/60 hover:bg-slate-800 rounded-xl transition"
-                      title="Salin Kode"
-                    >
-                      <Copy className="w-3.5 h-3.5" />
-                    </button>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {!isUsed && (
+                      <button
+                        onClick={() => handleCopy(v.code)}
+                        className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition"
+                        title="Salin kode"
+                      >
+                        <Copy className="w-3.5 h-3.5" />
+                      </button>
+                    )}
                     <button
                       onClick={() => handleDelete(v.code)}
-                      className="p-2 text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 rounded-xl transition"
-                      title="Hapus Voucher"
+                      className="p-1.5 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition"
+                      title="Hapus voucher"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </button>
@@ -247,7 +246,7 @@ export function GuestVoucherModal() {
             })
           ) : (
             <div className="text-center py-6 text-xs text-slate-500">
-              Belum ada kode voucher dibuat. Buat satu di atas!
+              Belum ada kode voucher dibuat.
             </div>
           )}
         </div>

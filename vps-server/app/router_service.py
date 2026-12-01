@@ -207,6 +207,8 @@ class AgentManager:
 
             d_copy["custom_name"] = meta.get("name") or d_copy.get("hostname", "Device")
             d_copy["group"] = meta.get("group", "umum")
+            d_copy["is_vip"] = bool(meta.get("is_vip", False))
+            d_copy["speed_limit_mbps"] = float(meta.get("speed_limit_mbps", d_copy.get("speed_limit_mbps", 0.0)) or 0.0)
 
             # 5GHz Band Steering candidate check: on 2.4G with strong signal
             rssi_val = d_copy.get("rssi", -60)
@@ -500,7 +502,8 @@ async def toggle_wifi(payload: dict):
 
 @router_service_router.post("/api/wifi/master-toggle")
 async def toggle_master_wifi(payload: dict):
-    enable = payload.get("enable", True)
+    raw_enable = payload.get("enable") if "enable" in payload else payload.get("enabled", True)
+    enable = bool(raw_enable)
 
     res = await manager.send_command_to_agent("set_wifi", {"band": "both", "enable": enable})
     state_str = "Dinyalakan Semua" if enable else "Dimatikan Semua"
@@ -559,6 +562,8 @@ async def edit_device_meta(mac: str, payload: dict):
     if name:
         device_metadata[mac]["name"] = name
     device_metadata[mac]["group"] = group
+    if "is_vip" in payload:
+        device_metadata[mac]["is_vip"] = bool(payload.get("is_vip"))
 
     save_metadata()
     add_log("device", f"Profil perangkat {mac} diperbarui: Nama '{name}', Kategori '{group.capitalize()}'", "slate")
@@ -762,7 +767,7 @@ async def unblock_device_legacy(payload: dict, request: Request):
 @router_service_router.post("/api/device/edit")
 async def edit_device_legacy(payload: dict):
     mac = payload.get("mac", "")
-    return await edit_device_metadata(mac=mac, payload=payload)
+    return await edit_device_meta(mac=mac, payload=payload)
 
 @router_service_router.post("/api/device/guest-timer")
 async def guest_timer_legacy(payload: dict):

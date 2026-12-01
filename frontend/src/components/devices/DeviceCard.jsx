@@ -1,23 +1,29 @@
 // frontend/src/components/devices/DeviceCard.jsx
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
-import { Laptop, Smartphone, Tv, HardDrive, Wifi, Shield, ShieldAlert, Settings, Zap, Clock, AlertTriangle } from 'lucide-react';
+import {
+  Laptop, Smartphone, Tv, HardDrive, Shield, ShieldAlert,
+  Settings, Zap, Clock, AlertTriangle, Gauge, Power
+} from 'lucide-react';
 import { formatMac, getSignalStrength, formatDuration } from '../../utils/formatters';
 import { routerApi } from '../../api/routerApi';
 
 export function DeviceCard({ device }) {
-  const { toggleBlockDevice, setSelectedDevice, setActiveModal, showToast, refreshData } = useApp();
+  const { routerData, toggleBlockDevice, setSelectedDevice, setActiveModal, showToast, refreshData } = useApp();
   const [isSteering, setIsSteering] = useState(false);
-  const isBlocked = device.is_blocked || false;
-  const name = device.name || device.hostname || 'Perangkat Tanpa Nama';
+  const [isWaking, setIsWaking] = useState(false);
+
+  const isBlocked = Boolean(device.is_blocked);
+  const name = device.custom_name || device.name || device.hostname || 'Perangkat Tanpa Nama';
   const ip = device.ip || '-';
   const mac = formatMac(device.mac);
   const band = device.band || (device.freq ? `${device.freq}GHz` : '2.4GHz');
   const signal = getSignalStrength(device.rssi);
-  const group = device.group || 'umum';
-  const isVip = device.is_vip || false;
-  const canSteer5g = device.can_steer_5g || (!isBlocked && (band.includes('2') || band.includes('2.4')) && (device.rssi >= -68));
-  const inDeadZone = device.in_dead_zone || (device.rssi && device.rssi < -78);
+  const isVip = Boolean(device.is_vip);
+  const speedLimitMbps = Number(device.speed_limit_mbps || 0);
+  const isBoostTarget = routerData?.boost_mode?.active && routerData?.boost_mode?.target_mac?.toUpperCase() === String(device.mac || '').toUpperCase();
+  const canSteer5g = Boolean(device.can_steer_5g || (!isBlocked && (String(band).includes('2.4') || String(band) === '2G') && (device.rssi >= -68)));
+  const inDeadZone = Boolean(device.in_dead_zone || (device.rssi && device.rssi < -78));
   const guestRemainingSec = device.guest_remaining_sec;
 
   const handleSteer5g = async () => {
@@ -34,13 +40,25 @@ export function DeviceCard({ device }) {
     }
   };
 
-  // Determine icon based on name/vendor
+  const handleWake = async () => {
+    setIsWaking(true);
+    try {
+      showToast(`Mengirim Magic Packet Wake-on-LAN ke ${name}...`, 'info');
+      await routerApi.wakeDevice(device.mac);
+      showToast(`Paket Wake-on-LAN terkirim ke ${name}!`, 'success');
+    } catch (err) {
+      showToast(`Gagal WoL: ${err.message}`, 'rose');
+    } finally {
+      setIsWaking(false);
+    }
+  };
+
   const getDeviceIcon = () => {
     const lower = name.toLowerCase();
     if (lower.includes('desktop') || lower.includes('pc') || lower.includes('laptop') || lower.includes('macbook')) {
       return <Laptop className="w-4 h-4 text-sky-400" />;
     }
-    if (lower.includes('infinix') || lower.includes('galaxy') || lower.includes('iphone') || lower.includes('phone') || lower.includes('redmi') || lower.includes('poco') || lower.includes('vivo') || lower.includes('oppo')) {
+    if (lower.includes('infinix') || lower.includes('galaxy') || lower.includes('iphone') || lower.includes('phone') || lower.includes('redmi') || lower.includes('poco') || lower.includes('vivo') || lower.includes('oppo') || lower.includes('realme')) {
       return <Smartphone className="w-4 h-4 text-emerald-400" />;
     }
     if (lower.includes('tv') || lower.includes('android-tv') || lower.includes('chromecast')) {
@@ -53,6 +71,8 @@ export function DeviceCard({ device }) {
     <div className={`p-4 rounded-3xl border transition-all duration-200 flex flex-col justify-between ${
       isBlocked
         ? 'bg-rose-950/20 border-rose-500/30 shadow-lg shadow-rose-950/20'
+        : isBoostTarget
+        ? 'bg-amber-950/15 border-amber-500/40 shadow-lg shadow-amber-950/20'
         : 'bg-slate-900/70 border-slate-800/80 hover:border-slate-700/80 shadow-md'
     }`}>
       <div>
@@ -68,14 +88,26 @@ export function DeviceCard({ device }) {
               <h4 className="text-xs sm:text-sm font-bold text-white truncate" title={name}>
                 {name}
               </h4>
-              <span className="text-[10px] font-mono text-slate-400 block truncate">{ip}</span>
+              <span className="text-[10px] font-mono text-slate-400 block truncate">
+                {ip}{device.vendor ? ` • ${device.vendor}` : ''}
+              </span>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+          <div className="flex items-center gap-1 shrink-0 flex-wrap justify-end">
+            {isBoostTarget && (
+              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
+                <Zap className="w-2.5 h-2.5" /> BOOST
+              </span>
+            )}
+            {speedLimitMbps > 0 && (
+              <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-sky-500/15 text-sky-300 border border-sky-500/30 flex items-center gap-1">
+                <Gauge className="w-2.5 h-2.5" /> {speedLimitMbps}M
+              </span>
+            )}
             {guestRemainingSec && (
               <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30 flex items-center gap-1">
-                <Clock className="w-2.5 h-2.5" /> Sisa {formatDuration(Math.ceil(guestRemainingSec / 60))}
+                <Clock className="w-2.5 h-2.5" /> {formatDuration(Math.ceil(guestRemainingSec / 60))}
               </span>
             )}
             {inDeadZone && (
@@ -140,27 +172,33 @@ export function DeviceCard({ device }) {
               <span className="hidden sm:inline">5GHz</span>
             </button>
           )}
+
+          {!isBlocked && (
+            <button
+              onClick={handleWake}
+              disabled={isWaking}
+              className="p-1.5 rounded-xl bg-cyan-500/10 hover:bg-cyan-500/20 border border-cyan-500/25 text-cyan-400 transition"
+              title="Kirim Wake-on-LAN (Nyalakan PC/Laptop)"
+            >
+              <Power className={`w-3.5 h-3.5 ${isWaking ? 'animate-pulse' : ''}`} />
+            </button>
+          )}
         </div>
 
         <button
           onClick={() => toggleBlockDevice(device.mac, isBlocked)}
+          disabled={device.is_self}
           className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm active:scale-95 ${
-            isBlocked
+            device.is_self
+              ? 'bg-slate-800 text-slate-500 cursor-not-allowed'
+              : isBlocked
               ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/30'
               : 'bg-rose-600/80 hover:bg-rose-600 text-white shadow-rose-600/30'
           }`}
+          title={device.is_self ? 'Home Agent dilindungi (anti-lockout)' : ''}
         >
-          {isBlocked ? (
-            <>
-              <Shield className="w-3.5 h-3.5" />
-              <span>Buka Blokir</span>
-            </>
-          ) : (
-            <>
-              <ShieldAlert className="w-3.5 h-3.5" />
-              <span>Blokir</span>
-            </>
-          )}
+          {isBlocked ? <Shield className="w-3.5 h-3.5" /> : <ShieldAlert className="w-3.5 h-3.5" />}
+          <span>{device.is_self ? 'Agent' : isBlocked ? 'Buka' : 'Blokir'}</span>
         </button>
       </div>
     </div>

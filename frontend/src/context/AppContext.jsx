@@ -1,5 +1,5 @@
 // frontend/src/context/AppContext.jsx
-import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from 'react';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { useToast } from '../hooks/useToast';
 import { routerApi } from '../api/routerApi';
@@ -10,7 +10,7 @@ const AppContext = createContext(null);
 
 export function AppProvider({ children }) {
   const { toasts, showToast, removeToast } = useToast();
-  
+
   // Auth state
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
@@ -28,13 +28,34 @@ export function AppProvider({ children }) {
     optical_info: null,
     network_health: null,
     speedtest: null,
-    lan_ports: []
+    lan_ports: [],
+    vip_isolation: false,
+    boost_mode: { active: false, target_mac: '', remaining_sec: 0 }
   });
 
   const [isLoading, setIsLoading] = useState(false);
   const [activeModal, setActiveModal] = useState(null);
   const [selectedDevice, setSelectedDevice] = useState(null);
   const [pendingStepUp, setPendingStepUp] = useState(null);
+
+  // Global Confirm Dialog
+  const [confirmState, setConfirmState] = useState(null);
+  const confirmResolverRef = useRef(null);
+
+  const confirmAction = useCallback((options) => {
+    return new Promise((resolve) => {
+      confirmResolverRef.current = resolve;
+      setConfirmState(typeof options === 'string' ? { message: options } : options);
+    });
+  }, []);
+
+  const resolveConfirm = useCallback((result) => {
+    setConfirmState(null);
+    if (confirmResolverRef.current) {
+      confirmResolverRef.current(result);
+      confirmResolverRef.current = null;
+    }
+  }, []);
 
   const requireStepUp = useCallback((actionFn) => {
     setPendingStepUp(() => actionFn);
@@ -79,13 +100,17 @@ export function AppProvider({ children }) {
     }
   }, []);
 
-  // Initial check on mount
+  // Initial check & global auth/step-up listeners
   useEffect(() => {
     const handleUnauthorized = () => {
       setIsAuthenticated(false);
       setCurrentUser(null);
     };
+    const handleStepUpRequired = () => {
+      setActiveModal('stepUp');
+    };
     window.addEventListener('auth_unauthorized', handleUnauthorized);
+    window.addEventListener('stepup_required', handleStepUpRequired);
 
     const initAuth = async () => {
       try {
@@ -107,6 +132,7 @@ export function AppProvider({ children }) {
 
     return () => {
       window.removeEventListener('auth_unauthorized', handleUnauthorized);
+      window.removeEventListener('stepup_required', handleStepUpRequired);
     };
   }, [refreshData]);
 
@@ -141,26 +167,118 @@ export function AppProvider({ children }) {
     }
   }, [showToast, refreshData]);
 
-  // Master Wi-Fi toggle
+  // Master Wi-Fi toggle (computes real state from wifi_2g & wifi_5g)
   const toggleAllWifi = useCallback(async () => {
-    const nextState = !routerData.wifi_enabled;
-    const actionLabel = nextState ? 'Mengaktifkan' : 'Mematikan';
-    if (!window.confirm(`${actionLabel} semua Wi-Fi rumah sekarang?`)) return;
+    const wifi24Active = routerData?.wifi_2g?.enabled ?? true;
+    const wifi5Active = routerData?.wifi_5g?.enabled ?? true;
+    const isCurrentlyOn = wifi24Active || wifi5Active;
+    const nextState = !isCurrentlyOn;
+    const actionLabel = nextState ? 'Menyalakan' : 'Mematikan';
+
+    const ok = await confirmAction({
+      title: nextState ? 'Nyalakan Semua Wi-Fi?' : 'Matikan Semua Wi-Fi?',
+      message: nextState
+        ? 'Seluruh frekuensi Wi-Fi 2.4 GHz & 5 GHz pada modem Huawei akan dinyalakan kembali.'
+        : 'Seluruh perangkat nirkabel (2.4 GHz & 5 GHz) akan terputus seketika dari modem.',
+      confirmText: nextState ? 'Ya, Nyalakan' : 'Ya, Matikan',
+      variant: nextState ? 'success' : 'danger'
+    });
+    if (!ok) return;
 
     try {
-      showToast(`${actionLabel} Wi-Fi modem...`, 'info');
+      showToast(`${actionLabel} semua Wi-Fi modem...`, 'info');
       await routerApi.toggleWifi(nextState);
-      showToast(`Semua Wi-Fi berhasil ${nextState ? 'diaktifkan' : 'dimatikan'}!`, nextState ? 'emerald' : 'amber');
-      setRouterData((prev) => ({ ...prev, wifi_enabled: nextState }));
+      showToast(`Semua Wi-Fi berhasil ${nextState ? 'dinyalakan' : 'dimatikan'}!`, nextState ? 'emerald' : 'amber');
+      setRouterData((prev) => ({
+        ...prev,
+        wifi_2g: prev.wifi_2g ? { ...prev.wifi_2g, enabled: nextState } : { enabled: nextState },
+        wifi_5g: prev.wifi_5g ? { ...prev.wifi_5g, enabled: nextState } : { enabled: nextState }
+      }));
       refreshData();
     } catch (err) {
       showToast(`Gagal: ${err.message}`, 'rose');
     }
-  }, [routerData.wifi_enabled, showToast, refreshData]);
+  }, [routerData?.wifi_2g?.enabled, routerData?.wifi_5g?.enabled, confirmAction, showToast, refreshData]);
+
+  // Individual 2.4G / 5G band toggle
+  const toggleWifiBand = useCallback(async (band) => {
+    const is2g = band === '2g';
+    const current = is2g ? (routerData?.wifi_2g?.enabled ?? true) : (routerData?.wifi_5g?.enabled ?? true);
+    const nextState = !current;
+    const label = is2g ? 'Wi-Fi 2.4 GHz' : 'Wi-Fi 5 GHz';
+
+    const ok = await confirmAction({
+      title: `${nextState ? 'Nyalakan' : 'Matikan'} ${label}?`,
+      message: nextState
+        ? `Frekuensi ${label} akan diaktifkan kembali.`
+        : `Perangkat yang terhubung pada pita ${label} akan terputus.`,
+      confirmText: nextState ? 'Nyalakan' : 'Matikan',
+      variant: nextState ? 'success' : 'warning'
+    });
+    if (!ok) return;
+
+    try {
+      showToast(`${nextState ? 'Menyalakan' : 'Mematikan'} ${label}...`, 'info');
+      await routerApi.toggleWifiBand(band, nextState);
+      showToast(`${label} berhasil ${nextState ? 'dinyalakan' : 'dimatikan'}!`, nextState ? 'emerald' : 'amber');
+      setRouterData((prev) => ({
+        ...prev,
+        [is2g ? 'wifi_2g' : 'wifi_5g']: {
+          ...(prev[is2g ? 'wifi_2g' : 'wifi_5g'] || {}),
+          enabled: nextState
+        }
+      }));
+      refreshData();
+    } catch (err) {
+      showToast(`Gagal mengubah ${label}: ${err.message}`, 'rose');
+    }
+  }, [routerData?.wifi_2g?.enabled, routerData?.wifi_5g?.enabled, confirmAction, showToast, refreshData]);
+
+  // VIP Isolation toggle
+  const toggleVipIsolation = useCallback(async () => {
+    const current = Boolean(routerData?.vip_isolation);
+    const next = !current;
+    const ok = await confirmAction({
+      title: next ? 'Aktifkan Isolasi VIP Keluarga?' : 'Nonaktifkan Isolasi VIP?',
+      message: next
+        ? 'Perangkat selain grup "Keluarga" akan diblokir sementara agar bandwidth penuh untuk keluarga.'
+        : 'Semua perangkat yang terisolasi oleh mode VIP akan dibuka blokirnya kembali.',
+      confirmText: next ? 'Aktifkan VIP' : 'Nonaktifkan',
+      variant: next ? 'warning' : 'info'
+    });
+    if (!ok) return;
+
+    try {
+      showToast(`${next ? 'Mengaktifkan' : 'Menonaktifkan'} Mode VIP Keluarga...`, 'info');
+      const res = await routerApi.toggleVipIsolation(next);
+      showToast(res.message || 'Status VIP diperbarui!', 'success');
+      refreshData();
+    } catch (err) {
+      showToast(`Gagal: ${err.message}`, 'rose');
+    }
+  }, [routerData?.vip_isolation, confirmAction, showToast, refreshData]);
+
+  // Boost Mode toggle
+  const toggleBoostMode = useCallback(async (enable, mac = '', durationMinutes = 60) => {
+    try {
+      showToast(enable ? 'Mengaktifkan Gaming / Work Boost Mode...' : 'Menonaktifkan Boost Mode...', 'info');
+      await routerApi.toggleBoostMode(enable, mac, durationMinutes);
+      showToast(enable ? 'Boost Mode aktif! Latensi diprioritaskan.' : 'Boost Mode dinonaktifkan.', enable ? 'emerald' : 'info');
+      refreshData();
+    } catch (err) {
+      showToast(`Gagal Boost Mode: ${err.message}`, 'rose');
+    }
+  }, [showToast, refreshData]);
 
   // Logout handler
   const handleLogout = useCallback(async () => {
-    if (!window.confirm('Keluar dari sesi administrator?')) return;
+    const ok = await confirmAction({
+      title: 'Keluar dari Sesi Admin?',
+      message: 'Anda akan keluar dari dashboard dan perlu login kembali melalui AuthHub SSO.',
+      confirmText: 'Keluar',
+      variant: 'danger'
+    });
+    if (!ok) return;
     try {
       await authApi.logout();
     } finally {
@@ -168,7 +286,7 @@ export function AppProvider({ children }) {
       setCurrentUser(null);
       showToast('Berhasil keluar.', 'info');
     }
-  }, [showToast]);
+  }, [confirmAction, showToast]);
 
   const value = {
     routerData,
@@ -184,22 +302,29 @@ export function AppProvider({ children }) {
     pendingStepUp,
     setPendingStepUp,
     requireStepUp,
+    confirmState,
+    confirmAction,
+    resolveConfirm,
     isAuthenticated,
     setIsAuthenticated,
     currentUser,
+    setCurrentUser,
     isCheckingAuth,
     refreshData,
     changeIspMode,
     toggleBlockDevice,
     toggleAllWifi,
+    toggleWifiBand,
+    toggleVipIsolation,
+    toggleBoostMode,
     handleLogout
   };
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 }
 
-export const useApp = () => {
-  const context = useContext(AppContext);
-  if (!context) throw new Error('useApp must be used within an AppProvider');
-  return context;
-};
+export function useApp() {
+  const ctx = useContext(AppContext);
+  if (!ctx) throw new Error('useApp must be used inside AppProvider');
+  return ctx;
+}

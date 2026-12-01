@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../common/Modal';
-import { ShieldCheck, Lock, KeyRound } from 'lucide-react';
+import { ShieldCheck, Lock } from 'lucide-react';
 import { authApi } from '../../api/client';
 
 export function StepUpModal() {
@@ -22,14 +22,13 @@ export function StepUpModal() {
 
     setIsVerifying(true);
     try {
-      showToast('Memverifikasi otoritas admin...', 'info');
-      await authApi.directLogin('josapratama', password, totpCode);
-      showToast('Otorisasi diverifikasi!', 'success');
+      showToast('Memverifikasi otoritas admin (Step-Up)...', 'info');
+      await authApi.verifyStepUp(password, totpCode.trim());
+      showToast('Otorisasi Step-Up berhasil! Berlaku selama 5 menit.', 'success');
       setActiveModal(null);
       setPassword('');
       setTotpCode('');
 
-      // Retry pending action if any
       if (pendingStepUp && typeof pendingStepUp === 'function') {
         const action = pendingStepUp;
         setPendingStepUp(null);
@@ -49,15 +48,15 @@ export function StepUpModal() {
         setActiveModal(null);
         setPendingStepUp(null);
       }}
-      title="Konfirmasi Keamanan Admin"
+      title="Konfirmasi Keamanan Admin (Step-Up)"
       subtitle="Verifikasi ulang akun Josa Pratama untuk menjalankan aksi konfigurasi sensitif"
       icon={<ShieldCheck className="w-5 h-5 text-amber-400" />}
       maxWidth="max-w-md"
     >
       <form onSubmit={handleVerify} className="space-y-4">
         <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-slate-300 leading-relaxed">
-          <span className="font-bold text-amber-400 block mb-1">Perlindungan Kredensial</span>
-          Aksi ini mengubah parameter kritis router. Masukkan password akun admin Anda untuk melanjutkan.
+          <span className="font-bold text-amber-400 block mb-1">Perlindungan Kredensial Kritis</span>
+          Aksi ini mengubah parameter kritis router (Reboot, SSID, Port Forwarding, DMZ, atau ONT LOID). Masukkan password akun admin Anda untuk melanjutkan.
         </div>
 
         <div>

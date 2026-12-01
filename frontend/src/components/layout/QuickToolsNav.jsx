@@ -3,21 +3,25 @@ import React from 'react';
 import { useApp } from '../../context/AppContext';
 import {
   Gauge, Activity, Radio, ShieldAlert, Database, Clock, Leaf,
-  QrCode, Ticket, LayoutGrid
+  QrCode, LayoutGrid, Bot, Share2, ShieldCheck, ScrollText
 } from 'lucide-react';
 
 export function QuickToolsNav() {
   const { setActiveModal } = useApp();
 
   const tools = [
+    { id: 'copilot', label: 'AI Copilot', icon: <Bot className="w-3.5 h-3.5 text-sky-400" /> },
+    { id: 'topology', label: 'Topologi', icon: <Share2 className="w-3.5 h-3.5 text-indigo-400" /> },
+    { id: 'dnsFilter', label: 'AdBlock & DNS', icon: <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" /> },
     { id: 'speedtest', label: 'Speedtest', icon: <Gauge className="w-3.5 h-3.5 text-amber-400" /> },
     { id: 'tracker', label: 'Pantau Aplikasi', icon: <Activity className="w-3.5 h-3.5 text-indigo-400" /> },
     { id: 'channelScanner', label: 'Analisis Kanal', icon: <Radio className="w-3.5 h-3.5 text-sky-400" /> },
-    { id: 'threats', label: 'Deteksi Ancaman', icon: <ShieldAlert className="w-3.5 h-3.5 text-rose-400" /> },
+    { id: 'threats', label: 'Ancaman', icon: <ShieldAlert className="w-3.5 h-3.5 text-rose-400" /> },
     { id: 'fup', label: 'Kuota FUP', icon: <Database className="w-3.5 h-3.5 text-amber-400" /> },
-    { id: 'schedules', label: 'Jadwal Wi-Fi', icon: <Clock className="w-3.5 h-3.5 text-indigo-400" /> },
-    { id: 'eco', label: 'Eco LED', icon: <Leaf className="w-3.5 h-3.5 text-emerald-400" /> },
-    { id: 'qrTamu', label: 'QR Tamu', icon: <QrCode className="w-3.5 h-3.5 text-teal-400" /> },
+    { id: 'schedules', label: 'Jam Tidur', icon: <Clock className="w-3.5 h-3.5 text-indigo-400" /> },
+    { id: 'eco', label: 'Eco & LED', icon: <Leaf className="w-3.5 h-3.5 text-emerald-400" /> },
+    { id: 'qrTamu', label: 'QR Wi-Fi', icon: <QrCode className="w-3.5 h-3.5 text-teal-400" /> },
+    { id: 'logs', label: 'Log & Laporan', icon: <ScrollText className="w-3.5 h-3.5 text-sky-300" /> },
     { id: 'allTools', label: 'Semua Alat...', icon: <LayoutGrid className="w-3.5 h-3.5 text-white" /> }
   ];
 

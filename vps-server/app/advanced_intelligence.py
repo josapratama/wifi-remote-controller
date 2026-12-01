@@ -26,7 +26,8 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import HTMLResponse
 
 from app.core import (
-    get_wib_now_str, add_log, client_ip, normalize_mac, require_admin
+    get_wib_now_str, add_log, client_ip, normalize_mac, require_admin,
+    device_metadata, save_metadata
 )
 from app.router_service import manager
 
@@ -147,8 +148,14 @@ async def wake_on_lan_api(mac: str, request: Request, payload: dict = None):
 @advanced_router.post("/api/devices/{mac}/speed-limit")
 async def set_device_speed_limit_api(mac: str, payload: dict):
     mac = normalize_mac(mac)
-    speed = parse_number(payload.get("speed_limit_mbps", 0.0) or 0.0, "Batas kecepatan", 0, 1000)
+    raw_mbps = payload.get("speed_limit_mbps")
+    if raw_mbps is None and payload.get("speed_limit_kbps") is not None:
+        raw_mbps = float(payload.get("speed_limit_kbps") or 0) / 1024.0
+    speed = parse_number(raw_mbps or 0.0, "Batas kecepatan", 0, 1000)
     res = await manager.send_command_to_agent("set_speed_limit", {"mac": mac, "speed_limit_mbps": speed})
+    meta = device_metadata.setdefault(mac, {})
+    meta["speed_limit_mbps"] = speed
+    save_metadata()
     speed_text = f"{speed} Mbps" if speed > 0 else "Tanpa Batas (Unlimited)"
     add_log("qos", f"Batas kecepatan perangkat {mac} diatur ke {speed_text}", "yellow")
     await manager.broadcast_to_browsers()
@@ -167,15 +174,15 @@ async def get_fup_status_api():
             pass
     overview = manager.latest_status.get("activity_overview", {})
     return overview.get("fup", {
-        "period": "November 2026",
-        "used_gb": 348.65,
+        "period": "Bulan Berjalan",
+        "used_gb": 0.0,
         "limit_gb": 1200.0,
-        "remaining_gb": 851.35,
-        "percentage": 29.1,
-        "days_remaining": 20,
-        "reset_date": "1 Des WIB",
-        "status_text": "Aman (Kecepatan 100% Penuh)",
-        "color": "emerald"
+        "remaining_gb": 1200.0,
+        "percentage": 0.0,
+        "days_remaining": 0,
+        "reset_date": "Tanggal 1 setiap bulan",
+        "status_text": "Menunggu Telemetri Home Agent",
+        "color": "slate"
     })
 
 @advanced_router.post("/api/fup/config")
@@ -289,8 +296,9 @@ async def get_network_topology():
     ]
 
     for d in devices:
-        mac = d.get("mac", "")
-        h = d.get("hostname", "Device")
+        mac = d.get("mac", "").upper()
+        meta = device_metadata.get(mac, {})
+        h = meta.get("name") or d.get("custom_name") or d.get("hostname", "Device")
         band = d.get("band", "Wi-Fi")
         is_self = d.get("is_self", False)
         rssi = d.get("rssi", -55)

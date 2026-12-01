@@ -1,5 +1,5 @@
 // Service Worker for Huawei Cloud Wi-Fi & Starlink Controller (PWA)
-const CACHE_NAME = "wifi-control-v6";
+const CACHE_NAME = "wifi-control-v7";
 
 self.addEventListener("install", (event) => {
   self.skipWaiting();

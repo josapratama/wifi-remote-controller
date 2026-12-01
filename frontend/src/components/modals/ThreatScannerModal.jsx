@@ -1,8 +1,8 @@
 // frontend/src/components/modals/ThreatScannerModal.jsx
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../common/Modal';
-import { ShieldAlert, ShieldCheck, RefreshCw, AlertTriangle, Radio } from 'lucide-react';
+import { ShieldAlert, ShieldCheck, RefreshCw, AlertTriangle, Check } from 'lucide-react';
 import { advancedApi } from '../../api/advancedApi';
 
 export function ThreatScannerModal() {
@@ -11,18 +11,39 @@ export function ThreatScannerModal() {
   const [isScanning, setIsScanning] = useState(false);
   const [lastScan, setLastScan] = useState('Belum pernah');
 
+  const fetchActiveThreats = async () => {
+    try {
+      const res = await advancedApi.getThreatLogs();
+      const list = res?.recent || res?.threats || (Array.isArray(res) ? res : []);
+      setThreats(Array.isArray(list) ? list : []);
+    } catch (e) {
+      console.warn('Threat log fetch error:', e);
+    }
+  };
+
+  useEffect(() => {
+    if (activeModal === 'threats') {
+      fetchActiveThreats();
+    }
+  }, [activeModal]);
+
   const handleScan = async () => {
     setIsScanning(true);
     try {
-      showToast('Memindai sinyal mencurigakan di sekitar rumah...', 'info');
+      showToast('Memindai sinyal mencurigakan (Rogue AP / Evil Twin)...', 'info');
       const res = await advancedApi.scanRogueAps();
-      const detected = res?.aps || [];
-      setThreats(detected);
-      setLastScan(new Date().toLocaleTimeString('id-ID'));
-      if (detected.length === 0) {
-        showToast('Lingkungan Wi-Fi 100% Bersih & Aman!', 'success');
+      const detected = res?.threats || res?.aps || [];
+      setLastScan(res?.scanned_at || new Date().toLocaleTimeString('id-ID'));
+
+      if (detected.length > 0) {
+        setThreats((prev) => {
+          const ids = new Set(prev.map((x) => x.id));
+          return [...detected.filter((d) => !ids.has(d.id)), ...prev];
+        });
+        showToast(res?.message || `Terdeteksi ${detected.length} sinyal mencurigakan!`, 'rose');
       } else {
-        showToast(`Terdeteksi ${detected.length} sinyal mencurigakan!`, 'rose');
+        showToast(res?.message || 'Lingkungan Wi-Fi 100% Bersih & Aman!', 'success');
+        fetchActiveThreats();
       }
     } catch (err) {
       showToast(`Gagal scan: ${err.message}`, 'rose');
@@ -31,12 +52,22 @@ export function ThreatScannerModal() {
     }
   };
 
+  const handleDismiss = async (id) => {
+    try {
+      await advancedApi.dismissThreat(id);
+      setThreats((prev) => prev.filter((t) => t.id !== id));
+      showToast('Peringatan ditandai selesai.', 'info');
+    } catch (err) {
+      showToast(`Gagal: ${err.message}`, 'rose');
+    }
+  };
+
   return (
     <Modal
       isOpen={activeModal === 'threats'}
       onClose={() => setActiveModal(null)}
-      title="Deteksi Ancaman Wi-Fi & Rogue AP"
-      subtitle="Memindai jaringan palsu (Evil Twin), deauth attack, atau AP kloningan di sekitar rumah"
+      title="Pusat Deteksi Ancaman & Rogue AP"
+      subtitle="Memindai jaringan palsu (Evil Twin), ARP spoofing, dan anomali keamanan Wi-Fi"
       icon={<ShieldAlert className="w-5 h-5 text-rose-400" />}
       maxWidth="max-w-lg"
     >
@@ -54,7 +85,7 @@ export function ThreatScannerModal() {
           </div>
           <div>
             <span className="text-xs font-bold text-white block">
-              {threats.length === 0 ? 'Spektrum Wi-Fi Terlindungi' : `${threats.length} Ancaman Terdeteksi!`}
+              {threats.length === 0 ? 'Spektrum Wi-Fi Terlindungi' : `${threats.length} Peringatan Keamanan Aktif`}
             </span>
             <span className="text-[10px] text-slate-400">
               Pindai terakhir: {lastScan}
@@ -72,27 +103,38 @@ export function ThreatScannerModal() {
 
       {/* Threats List */}
       <div className="space-y-2">
-        <span className="text-xs font-bold text-slate-300">Hasil Pemindaian Sinyal</span>
+        <span className="text-xs font-bold text-slate-300">Log Ancaman & Hasil Pemindaian</span>
         {threats.length > 0 ? (
-          <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
             {threats.map((t, idx) => (
-              <div key={idx} className="p-3 rounded-2xl bg-rose-950/20 border border-rose-500/30 flex items-center justify-between text-xs">
-                <div className="flex items-center gap-2">
-                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0" />
-                  <div>
-                    <span className="font-bold text-white block">{t.ssid || 'SSID Kembar'}</span>
-                    <span className="text-[10px] text-slate-400 font-mono">{t.bssid || t.mac} • Ch {t.channel}</span>
+              <div key={t.id || idx} className="p-3 rounded-2xl bg-rose-950/20 border border-rose-500/30 flex items-start justify-between gap-2 text-xs">
+                <div className="flex items-start gap-2 overflow-hidden">
+                  <AlertTriangle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />
+                  <div className="overflow-hidden">
+                    <span className="font-bold text-white block">{t.title || t.ssid || 'Ancaman Terdeteksi'}</span>
+                    {t.description && (
+                      <p className="text-[10px] text-slate-300 mt-0.5 leading-snug">{t.description}</p>
+                    )}
+                    <span className="text-[10px] text-slate-400 font-mono block mt-1">
+                      {t.mac || t.bssid || '-'} {t.time ? `• ${t.time}` : ''}
+                    </span>
                   </div>
                 </div>
-                <span className="text-[10px] font-bold text-rose-400 bg-rose-500/10 px-2 py-0.5 rounded-full border border-rose-500/20">
-                  {t.type || 'Rogue AP'}
-                </span>
+                {t.id && (
+                  <button
+                    onClick={() => handleDismiss(t.id)}
+                    className="p-1.5 rounded-lg bg-slate-800 hover:bg-emerald-600/30 text-slate-300 hover:text-emerald-300 shrink-0 transition"
+                    title="Tandai aman / abaikan"
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                  </button>
+                )}
               </div>
             ))}
           </div>
         ) : (
           <div className="p-6 text-center rounded-2xl bg-slate-950/40 border border-slate-800 text-xs text-slate-400">
-            Tidak ada Wi-Fi palsu atau serangan deauth terdeteksi di sekitar frekuensi Anda.
+            Tidak ada Wi-Fi palsu (Evil Twin) atau anomali keamanan aktif di sekitar rumah Anda.
           </div>
         )}
       </div>

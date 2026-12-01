@@ -15,13 +15,18 @@ export const advancedApi = {
     body: JSON.stringify({})
   }),
 
-  // Rogue AP & Threats
+  // Rogue AP & Security Threats
   scanRogueAps: () => apiClient('/api/security/scan-rogue', {
     method: 'POST',
     body: JSON.stringify({})
-  }).catch(() => ({ aps: [] })),
+  }),
+  getThreatLogs: () => apiClient('/api/security/threats'),
+  dismissThreat: (id) => apiClient('/api/security/threats/dismiss', {
+    method: 'POST',
+    body: JSON.stringify({ id })
+  }),
 
-  // Schedules (Auto On/Off Wi-Fi)
+  // Bedtime Parental Schedules (Per-Device)
   getSchedules: () => apiClient('/api/schedules'),
   addSchedule: (schedule) => apiClient('/api/schedules/add', {
     method: 'POST',
@@ -35,13 +40,21 @@ export const advancedApi = {
     body: JSON.stringify({ enabled })
   }),
 
-  // Notifications (Telegram & Webhook)
+  // Notifications (Telegram, Discord, Voice, Digest & Web Push)
   getTelegramConfig: () => apiClient('/api/telegram/config'),
   saveTelegramConfig: (cfg) => apiClient('/api/telegram/save', {
     method: 'POST',
     body: JSON.stringify(cfg)
   }),
   testTelegram: () => apiClient('/api/telegram/test-alert', {
+    method: 'POST',
+    body: JSON.stringify({})
+  }),
+  testVoice: () => apiClient('/api/telegram/test-voice', {
+    method: 'POST',
+    body: JSON.stringify({})
+  }),
+  testWeeklyDigest: () => apiClient('/api/reports/weekly-digest/test', {
     method: 'POST',
     body: JSON.stringify({})
   }),
@@ -56,14 +69,53 @@ export const advancedApi = {
     body: JSON.stringify({})
   }),
 
-  // Eco Mode & LED Indicator
+  getPushPublicKey: () => apiClient('/api/push/public-key'),
+  subscribePush: (subscription) => apiClient('/api/push/subscribe', {
+    method: 'POST',
+    body: JSON.stringify({ subscription })
+  }),
+  unsubscribePush: (endpoint) => apiClient('/api/push/unsubscribe', {
+    method: 'POST',
+    body: JSON.stringify({ endpoint })
+  }),
+  testPush: () => apiClient('/api/push/test', {
+    method: 'POST',
+    body: JSON.stringify({})
+  }),
+
+  // Eco Night Mode & LED Indicator
+  getEcoMode: () => apiClient('/api/eco-mode'),
+  saveEcoMode: (cfg) => apiClient('/api/eco-mode/save', {
+    method: 'POST',
+    body: JSON.stringify(cfg)
+  }),
   getLedStatus: () => apiClient('/api/router/led-indicator'),
   setLedStatus: (enable) => apiClient('/api/router/led-indicator', {
     method: 'POST',
     body: JSON.stringify({ enabled: Boolean(enable) })
   }),
 
-  // Advanced Router Features
+  // DNS Filter (AdBlock) & Local DNS (.home)
+  getDnsFilter: () => apiClient('/api/dns-filter'),
+  saveDnsFilter: (cfg) => apiClient('/api/dns-filter/save', {
+    method: 'POST',
+    body: JSON.stringify(cfg)
+  }),
+  getLocalDnsRecords: () => apiClient('/api/dns/local-records'),
+  saveLocalDnsRecord: (record) => apiClient('/api/dns/local-records/save', {
+    method: 'POST',
+    body: JSON.stringify(record)
+  }),
+  deleteLocalDnsRecord: (recordId) => apiClient(`/api/dns/local-records/${encodeURIComponent(recordId)}`, {
+    method: 'DELETE'
+  }),
+
+  // Advanced Router Features (WAN, Port Mapping, DMZ, Static DHCP, Auto-DNS, ONT)
+  getWanInfo: () => apiClient('/api/router/wan-info'),
+  setDhcpAutoDns: () => apiClient('/api/router/dhcp-dns/auto-route', {
+    method: 'POST',
+    body: JSON.stringify({})
+  }),
   getPortMappings: () => apiClient('/api/router/port-mappings'),
   addPortMapping: (mapping) => apiClient('/api/router/port-mappings', {
     method: 'POST',
@@ -99,5 +151,19 @@ export const advancedApi = {
   setFupLimit: (limitGb) => apiClient('/api/fup/config', {
     method: 'POST',
     body: JSON.stringify({ monthly_limit_gb: Number(limitGb) })
+  }),
+
+  // Topology & AI Copilot
+  getTopology: () => apiClient('/api/network/topology'),
+  chatCopilot: (message) => apiClient('/api/copilot/chat', {
+    method: 'POST',
+    body: JSON.stringify({ message })
+  }),
+
+  // System Backup & Restore
+  getBackupFull: () => apiClient('/api/system/backup-full'),
+  restoreBackupFull: (backupPayload) => apiClient('/api/system/restore-full', {
+    method: 'POST',
+    body: JSON.stringify(backupPayload)
   })
 };

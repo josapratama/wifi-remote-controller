@@ -30,19 +30,23 @@ export async function apiClient(endpoint, options = {}) {
   const response = await fetch(endpoint, {
     ...options,
     headers,
-    credentials: 'include' // Sends cookies automatically
+    credentials: 'include'
   });
 
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    if (response.status === 401) {
+    if (response.status === 401 && !endpoint.includes('/api/auth/stepup')) {
       window.dispatchEvent(new CustomEvent('auth_unauthorized'));
     }
     if (response.status === 403 && (data.detail?.code === 'stepup_required' || data.code === 'stepup_required')) {
       window.dispatchEvent(new CustomEvent('stepup_required'));
     }
-    const error = new Error(typeof data.detail === 'string' ? data.detail : data.detail?.message || data.message || `Request failed (${response.status})`);
+    const error = new Error(
+      typeof data.detail === 'string'
+        ? data.detail
+        : data.detail?.message || data.message || `Request failed (${response.status})`
+    );
     error.status = response.status;
     error.data = data;
     throw error;
@@ -65,8 +69,30 @@ export const authApi = {
     });
   },
 
+  verifyStepUp: async (password, totpCode = '') => {
+    return apiClient('/api/auth/stepup', {
+      method: 'POST',
+      body: JSON.stringify({ password, totpCode })
+    });
+  },
+
+  getStepUpStatus: async () => {
+    return apiClient('/api/auth/stepup/status');
+  },
+
   getSsoUrl: async () => {
     return apiClient('/api/auth/sso/url');
+  },
+
+  getSessions: async () => {
+    return apiClient('/api/auth/sessions');
+  },
+
+  revokeOtherSessions: async () => {
+    return apiClient('/api/auth/sessions/revoke-others', {
+      method: 'POST',
+      body: JSON.stringify({})
+    });
   },
 
   logout: async () => {
