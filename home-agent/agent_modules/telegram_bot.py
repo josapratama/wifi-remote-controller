@@ -1,6 +1,8 @@
 """Voice TTS (espeak-ng) and Telegram Bot interactive poller."""
 import asyncio
 import html
+import os
+import re
 import subprocess
 import httpx
 from agent_modules.config import (
