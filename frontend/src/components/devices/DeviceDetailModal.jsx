@@ -42,6 +42,7 @@ export function DeviceDetailModal() {
 
   // Guest timer state
   const [guestDuration, setGuestDuration] = useState(60);
+  const [rssiHistory, setRssiHistory] = useState([]);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -65,6 +66,9 @@ export function DeviceDetailModal() {
           }
         }
       }).catch(() => {});
+      routerApi.getDeviceRssiHistory(selectedDevice.mac).then((h) => {
+        setRssiHistory(Array.isArray(h?.history) ? h.history : []);
+      }).catch(() => setRssiHistory([]));
     }
   }, [selectedDevice, activeModal]);
 
@@ -312,6 +316,31 @@ export function DeviceDetailModal() {
               <p className="text-[10px] text-slate-400 leading-snug">
                 Estimasi jarak dihitung dari RSSI modem (dipengaruhi tembok/halangan). Jika melewati ~{maxDistanceM}m selama ±20 detik, perangkat diputus otomatis dan perlu dibuka manual saat kembali mendekat.
               </p>
+            )}
+            {rssiHistory.length > 1 && (
+              <div className="pt-2 border-t border-slate-800/80 space-y-1.5">
+                <div className="flex items-center justify-between text-[10px] text-slate-400">
+                  <span>Riwayat Sinyal &amp; Jarak ({rssiHistory.length} sampel)</span>
+                  <span className="font-mono text-slate-300">
+                    {rssiHistory[rssiHistory.length - 1]?.rssi} dBm
+                    {rssiHistory[rssiHistory.length - 1]?.distance_m ? ` (~${rssiHistory[rssiHistory.length - 1].distance_m}m)` : ''}
+                  </span>
+                </div>
+                <div className="flex items-end gap-1 h-10 bg-slate-950/70 rounded-xl p-1.5 border border-slate-800/80">
+                  {rssiHistory.slice(-24).map((pt, idx) => {
+                    const pct = Math.max(12, Math.min(100, Math.round(((Number(pt.rssi || -90) + 100) / 65) * 100)));
+                    const barColor = pt.rssi >= -65 ? 'bg-emerald-400' : pt.rssi >= -78 ? 'bg-amber-400' : 'bg-rose-400';
+                    return (
+                      <div
+                        key={idx}
+                        title={`${pt.time}: ${pt.rssi} dBm${pt.distance_m ? ` (~${pt.distance_m}m)` : ''}`}
+                        style={{ height: `${pct}%` }}
+                        className={`flex-1 rounded-sm ${barColor} opacity-85 hover:opacity-100 transition-all`}
+                      />
+                    );
+                  })}
+                </div>
+              </div>
             )}
           </div>
 

@@ -281,6 +281,17 @@ class AuthenticatedFlowTests(unittest.TestCase):
         self.client.cookies.clear()
         self.assertEqual(self.client.get("/api/status").status_code, 401)
 
+    def test_system_health_check_and_rssi_history(self):
+        res_off = self.client.post("/api/system/health-check", json={})
+        self.assertEqual(res_off.status_code, 200)
+        self.assertFalse(res_off.json()["agent_connected"])
+
+        core.device_rssi_history["AA:BB:CC:DD:EE:FF"] = [{"time": "14:00:00", "rssi": -62, "distance_m": 4.2}]
+        res_hist = self.client.get("/api/devices/aa-bb-cc-dd-ee-ff/rssi-history")
+        self.assertEqual(res_hist.status_code, 200)
+        self.assertEqual(res_hist.json()["mac"], "AA:BB:CC:DD:EE:FF")
+        self.assertEqual(len(res_hist.json()["history"]), 1)
+
 
 class FrontendContractTests(unittest.TestCase):
     """Every fetch() URL used by the browser must match a real backend route."""

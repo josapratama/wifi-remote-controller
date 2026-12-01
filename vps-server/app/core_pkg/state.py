@@ -149,6 +149,7 @@ dns_filter_config: Dict[str, Any] = {
 schedule_blocked_macs: set = set()
 schedule_warned_macs: set = set()
 distance_violation_counts: Dict[str, int] = {}
+device_rssi_history: Dict[str, List[Dict[str, Any]]] = {}
 vip_state: Dict[str, Any] = {"active": False, "macs": set()}
 boost_state: Dict[str, Any] = {"active": False, "target_mac": "", "expires_at": 0, "previous_limits": {}}
 optical_alert_sent: bool = False

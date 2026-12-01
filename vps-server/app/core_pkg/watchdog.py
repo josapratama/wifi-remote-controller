@@ -46,11 +46,13 @@ async def _run_background_speedtest(agent_manager):
 
 last_device_rssi: Dict[str, float] = {}
 rssi_anomaly_cooldown: Dict[str, float] = {}
+last_auto_health_check: float = 0.0
+last_health_alert_time: float = 0.0
 
 
 async def run_background_scheduler(agent_manager):
     """Periodic worker: guest expiration, bedtime enforcement, grace period warnings, boost expiration, speedtest & optical watchdog."""
-    global last_telemetry_time, optical_alert_sent, last_speedtest_time
+    global last_telemetry_time, optical_alert_sent, last_speedtest_time, last_auto_health_check, last_health_alert_time
     await asyncio.sleep(5)
     while True:
         try:
@@ -267,6 +269,14 @@ async def run_background_scheduler(agent_manager):
                                 )
                             # Smooth baseline slowly so genuine movement updates baseline over time
                             last_device_rssi[d_mac] = round(prev_rssi * 0.8 + rssi_num * 0.2, 1)
+                        hist = device_rssi_history.setdefault(d_mac, [])
+                        hist.append({
+                            "time": get_wib_now_str().split(" ")[1] if " " in get_wib_now_str() else get_wib_now_str(),
+                            "rssi": rssi_num,
+                            "distance_m": round(float(curr_dist), 1) if curr_dist is not None else None,
+                        })
+                        if len(hist) > 30:
+                            del hist[:-30]
 
             # --- 4c. Uptime Incident Monitor & Hybrid Auto-Failover (IndiHome -> Starlink) ---
             net = agent_manager.latest_status.get("network_health", {})
@@ -367,6 +377,30 @@ async def run_background_scheduler(agent_manager):
                         "message": "Selamat pagi, koneksi Wi-Fi telah aktif kembali."
                     })
                     await agent_manager.broadcast_to_browsers()
+
+            # --- 7. Periodic Auto-Health Check (every 30 minutes) ---
+            if agent_manager.active_agent and (now_ts - last_auto_health_check >= 1800):
+                last_auto_health_check = now_ts
+                try:
+                    hc_res = await agent_manager.send_command_to_agent("system_health_check", {})
+                    checks = hc_res.get("checks", {}) if isinstance(hc_res, dict) else {}
+                    failed_parts = [
+                        f"{k} ({v.get('detail', 'gagal')})"
+                        for k, v in checks.items()
+                        if k in ("router_huawei", "dns_proxy", "transparent_interceptor") and isinstance(v, dict) and not v.get("ok")
+                    ]
+                    if failed_parts and (now_ts - last_health_alert_time >= 3600):
+                        last_health_alert_time = now_ts
+                        summary = ", ".join(failed_parts)
+                        add_log("system", f"AUTO HEALTH-CHECK: Komponen bermasalah: {summary}", "rose")
+                        record_incident("health_check", "warning", "Auto Health-Check Mendeteksi Gangguan", summary)
+                        asyncio.create_task(send_telegram_notification(
+                            f"⚠️ <b>PERINGATAN AUTO HEALTH-CHECK</b>\n\n"
+                            f"Komponen berikut tidak merespons normal:\n• {summary}\n\n"
+                            f"Silakan periksa menu Sistem & Backup > Diagnostik End-to-End."
+                        ))
+                except Exception as hc_err:
+                    print(f"Auto health-check error: {hc_err}", flush=True)
 
             # --- 7. Automated Weekly Digest (Every Monday at 07:00 WIB) ---
             today_str = wib_time.strftime("%Y-%m-%d")

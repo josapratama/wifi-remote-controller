@@ -45,6 +45,7 @@ export const routerApi = {
   }),
 
   getDeviceLimits: (mac) => apiClient(`/api/devices/${encodeURIComponent(mac)}/limits`),
+  getDeviceRssiHistory: (mac) => apiClient(`/api/devices/${encodeURIComponent(mac)}/rssi-history`),
 
   setDeviceLimits: (mac, limits) => apiClient(`/api/devices/${encodeURIComponent(mac)}/limits`, {
     method: 'POST',

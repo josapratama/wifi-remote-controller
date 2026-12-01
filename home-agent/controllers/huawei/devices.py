@@ -433,7 +433,7 @@ class HuaweiDeviceMixin:
                 await self.login()
             headers = {"Cookie": self.session_cookie, "Referer": f"{self.base_url}/index.asp"}
             # 1. Check ethinfo for physical port statistics
-            r = await self.session.get(f"{self.base_url}/html/amp/ethinfo/ethinfo.asp", headers=headers, timeout=4.0)
+            r = await self.session.get(f"{self.base_url}/html/amp/ethinfo/ethinfo.asp", headers=headers, timeout=6.0)
             for p in ports:
                 p["status"] = "Down"
 
@@ -468,7 +468,7 @@ class HuaweiDeviceMixin:
                     if p["duplex"] == "None":
                         p["duplex"] = "Full"
         except Exception as e:
-            print(f"Error fetching LAN port status: {e}", flush=True)
+            print(f"Error fetching LAN port status: {type(e).__name__}: {e}", flush=True)
             for p in ports:
                 p["status"] = "Unknown"
                 p["speed"] = "-"

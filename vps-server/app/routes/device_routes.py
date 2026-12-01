@@ -15,7 +15,7 @@ from fastapi.responses import HTMLResponse
 from app.notify import notify_admin
 from app.core import (
     require_stepup,
-    device_metadata, schedules, telegram_config, activity_logs,
+    device_metadata, device_rssi_history, schedules, telegram_config, activity_logs,
     telemetry_history, speedtest_history, dns_filter_config,
     vip_state, boost_state, eco_mode_config, local_dns_records,
     guest_vouchers, webhook_config, quarantine_config, failover_config,
@@ -35,6 +35,12 @@ from app.routes.manager import (
 )
 
 # Device Management Endpoints
+@router_service_router.get("/api/devices/{mac}/rssi-history")
+async def get_device_rssi_history_api(mac: str):
+    clean_mac = normalize_mac(mac)
+    return {"mac": clean_mac, "history": device_rssi_history.get(clean_mac, [])}
+
+
 @router_service_router.post("/api/devices/{mac}/edit")
 async def edit_device_meta(mac: str, payload: dict):
     mac = normalize_mac(mac)
