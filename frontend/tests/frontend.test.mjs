@@ -32,10 +32,12 @@ test('no sso_token stored in localStorage by AuthGate', () => {
 test('every frontend API route is registered in backend Python routers', () => {
   const apiDir = path.resolve('src/api');
   const backendDir = path.resolve('../vps-server/app');
-  const backendCode = fs.readdirSync(backendDir)
-    .filter((f) => f.endsWith('.py'))
-    .map((f) => fs.readFileSync(path.join(backendDir, f), 'utf8'))
-    .join('\n');
+  const collectPy = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) return entry.name === '__pycache__' ? [] : collectPy(full);
+    return entry.name.endsWith('.py') ? [fs.readFileSync(full, 'utf8')] : [];
+  });
+  const backendCode = collectPy(backendDir).join('\n');
 
   const routeRegex = /apiClient\(\s*['"`](\/api\/[^'"`?$]+)/g;
   for (const file of fs.readdirSync(apiDir)) {

@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import core  # noqa: E402
 from app.main import app  # noqa: E402
 
-STATIC_JS = os.path.join(os.path.dirname(os.path.dirname(__file__)), "static", "js")
+FRONTEND_SRC = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), "frontend", "src")
 PUBLIC_PATHS = {
     ("GET", "/api/health"), ("GET", "/api/health/live"), ("GET", "/api/health/ready"),
     ("GET", "/api/health/ping"),
@@ -258,12 +258,13 @@ class AuthenticatedFlowTests(unittest.TestCase):
             await asyncio.sleep(0.1)
             return fired
 
-        orig = rs.notify_admin
-        rs.notify_admin = fake_notify
+        from app.routes import manager as mgr_mod
+        orig = mgr_mod.notify_admin
+        mgr_mod.notify_admin = fake_notify
         try:
             fired = asyncio.run(scenario())
         finally:
-            rs.notify_admin = orig
+            mgr_mod.notify_admin = orig
             os.environ.pop("AGENT_OFFLINE_ALERT_MINUTES", None)
         self.assertEqual(len(fired), 1)
         self.assertIn("OFFLINE", fired[0])
@@ -287,16 +288,19 @@ class FrontendContractTests(unittest.TestCase):
     def test_frontend_urls_match_backend_routes(self):
         routes = [(m, re.compile("^" + re.sub(r"\{[^}]+\}", "[^/]+", p) + "$")) for m, p in _api_routes()]
         problems = []
-        for name in os.listdir(STATIC_JS):
-            if not name.endswith(".js"):
-                continue
-            with open(os.path.join(STATIC_JS, name), encoding="utf-8") as fp:
-                src = fp.read()
-            for m in re.finditer(r"fetch\(\s*[`\"'](/api/[^`\"'?]*)[`\"']?(?:[^)]*?method:\s*\"(\w+)\")?", src, re.S):
-                url = re.sub(r"\$\{[^}]+\}", "X", m.group(1))
-                method = (m.group(2) or "GET").upper()
-                if not any(rm == method and rx.match(url) for rm, rx in routes):
-                    problems.append(f"{name}: {method} {url}")
+        if not os.path.isdir(FRONTEND_SRC):
+            self.skipTest("frontend/src directory not present")
+        for root_dir, _, files in os.walk(FRONTEND_SRC):
+            for name in files:
+                if not name.endswith((".js", ".jsx")):
+                    continue
+                with open(os.path.join(root_dir, name), encoding="utf-8") as fp:
+                    src = fp.read()
+                for m in re.finditer(r"fetch\(\s*[`\"'](/api/[^`\"'?]*)[`\"']?(?:[^)]*?method:\s*\"(\w+)\")?", src, re.S):
+                    url = re.sub(r"\$\{[^}]+\}", "X", m.group(1))
+                    method = (m.group(2) or "GET").upper()
+                    if not any(rm == method and rx.match(url) for rm, rx in routes):
+                        problems.append(f"{name}: {method} {url}")
         self.assertEqual(problems, [], "URL frontend tanpa route backend:\n" + "\n".join(problems))
 
 
