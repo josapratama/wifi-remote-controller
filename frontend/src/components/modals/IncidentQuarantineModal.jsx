@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../common/Modal';
-import { ShieldAlert, CheckCircle2, RefreshCw, Satellite, History, Trash2, Save } from 'lucide-react';
+import { ShieldAlert, CheckCircle2, RefreshCw, Satellite, History, Trash2, Save, Download, FileText } from 'lucide-react';
 import { advancedApi } from '../../api/advancedApi';
 
 export function IncidentQuarantineModal() {
@@ -271,7 +271,23 @@ export function IncidentQuarantineModal() {
             <span className="text-xs font-bold text-slate-300 flex items-center gap-1.5">
               <History className="w-4 h-4 text-sky-400" /> Timeline Gangguan & Uptime
             </span>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <a
+                href="/api/incidents/export-csv"
+                target="_blank"
+                rel="noreferrer"
+                className="px-2.5 py-1 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/30 text-emerald-300 text-[11px] font-bold flex items-center gap-1"
+              >
+                <Download className="w-3 h-3" /> CSV
+              </a>
+              <a
+                href="/api/incidents/export-html"
+                target="_blank"
+                rel="noreferrer"
+                className="px-2.5 py-1 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/30 text-amber-300 text-[11px] font-bold flex items-center gap-1"
+              >
+                <FileText className="w-3 h-3" /> Cetak PDF
+              </a>
               <button
                 onClick={loadAll}
                 className="px-2.5 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-400 text-[11px] font-bold flex items-center gap-1"

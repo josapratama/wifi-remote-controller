@@ -2,12 +2,14 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../common/Modal';
-import { Settings2, Network, Shield, Server, Key, Trash2, Save, Globe } from 'lucide-react';
+import { Settings2, Network, Shield, Server, Key, Trash2, Save, Globe, RefreshCw, AlertTriangle } from 'lucide-react';
 import { advancedApi } from '../../api/advancedApi';
 
 export function RouterAdvancedModal() {
   const { activeModal, setActiveModal, showToast, confirmAction } = useApp();
   const [tab, setTab] = useState('wan'); // 'wan' | 'port' | 'dmz' | 'dhcp' | 'ont'
+  const [tabLoading, setTabLoading] = useState(false);
+  const [tabError, setTabError] = useState('');
 
   // WAN info state
   const [wanInfo, setWanInfo] = useState(null);
@@ -34,34 +36,39 @@ export function RouterAdvancedModal() {
   const [ontPassword, setOntPassword] = useState('');
   const [confirmationText, setConfirmationText] = useState('');
 
-  const loadTabData = (activeTab) => {
-    if (activeTab === 'wan') {
-      advancedApi.getWanInfo().then((d) => setWanInfo(d)).catch(() => {});
-    } else if (activeTab === 'port') {
-      advancedApi.getPortMappings().then((d) => {
+  const loadTabData = async (activeTab) => {
+    setTabLoading(true);
+    setTabError('');
+    try {
+      if (activeTab === 'wan') {
+        const d = await advancedApi.getWanInfo();
+        setWanInfo(d);
+      } else if (activeTab === 'port') {
+        const d = await advancedApi.getPortMappings();
         const arr = Array.isArray(d) ? d : (d?.rules || d?.mappings || []);
         setPorts(arr);
-      }).catch(() => {});
-    } else if (activeTab === 'dmz') {
-      advancedApi.getDmz().then((d) => {
+      } else if (activeTab === 'dmz') {
+        const d = await advancedApi.getDmz();
         if (d) {
           setDmzHost(d.host_ip || d.host || '');
           setDmzEnabled(Boolean(d.enabled));
         }
-      }).catch(() => {});
-    } else if (activeTab === 'dhcp') {
-      advancedApi.getDhcpStatic().then((d) => {
+      } else if (activeTab === 'dhcp') {
+        const d = await advancedApi.getDhcpStatic();
         const arr = Array.isArray(d) ? d : (d?.leases || d?.entries || []);
         setDhcpList(arr);
-      }).catch(() => {});
-    } else if (activeTab === 'ont') {
-      advancedApi.getOntAuth().then((d) => {
+      } else if (activeTab === 'ont') {
+        const d = await advancedApi.getOntAuth();
         if (d) {
           setOntInfo(d);
           setLoid(d.loid || '');
           setOntPassword(d.password || '');
         }
-      }).catch(() => {});
+      }
+    } catch (err) {
+      setTabError(err.message || 'Gagal memuat data dari modem.');
+    } finally {
+      setTabLoading(false);
     }
   };
 
@@ -201,6 +208,22 @@ export function RouterAdvancedModal() {
           </button>
         ))}
       </div>
+
+      {/* Error & Retry Banner */}
+      {tabError && (
+        <div className="p-3 rounded-2xl bg-rose-500/10 border border-rose-500/30 flex items-center justify-between gap-2 text-xs text-rose-300">
+          <span className="flex items-center gap-1.5">
+            <AlertTriangle className="w-4 h-4 shrink-0" /> {tabError}
+          </span>
+          <button
+            type="button"
+            onClick={() => loadTabData(tab)}
+            className="px-2.5 py-1 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 text-white font-bold flex items-center gap-1 shrink-0"
+          >
+            <RefreshCw className={`w-3 h-3 ${tabLoading ? 'animate-spin' : ''}`} /> Coba Lagi
+          </button>
+        </div>
+      )}
 
       {/* TAB 0: WAN PPPoE Diagnostics */}
       {tab === 'wan' && (

@@ -2,8 +2,9 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '../../context/AppContext';
 import { Modal } from '../common/Modal';
-import { Gauge, ArrowDownToLine, ArrowUpToLine, RotateCw, Globe, History, TrendingUp } from 'lucide-react';
+import { Gauge, ArrowDownToLine, ArrowUpToLine, RotateCw, Globe, History, TrendingUp, Clock, Save } from 'lucide-react';
 import { routerApi } from '../../api/routerApi';
+import { advancedApi } from '../../api/advancedApi';
 import { formatSpeed } from '../../utils/formatters';
 
 function SpeedSparkline({ history }) {
@@ -38,15 +39,33 @@ export function SpeedtestModal() {
   const { activeModal, setActiveModal, routerData, showToast, refreshData } = useApp();
   const [isRunning, setIsRunning] = useState(false);
   const [history, setHistory] = useState([]);
+  const [schedEnabled, setSchedEnabled] = useState(false);
+  const [schedTime, setSchedTime] = useState('03:00');
 
   const speed = routerData?.speedtest || { download_mbps: 0, upload_mbps: 0, ping_ms: 0, isp: '-' };
 
   const fetchHistory = async () => {
     try {
-      const data = await routerApi.getSpeedtestHistory();
+      const [data, sched] = await Promise.all([
+        routerApi.getSpeedtestHistory(),
+        advancedApi.getSpeedtestSchedule().catch(() => null)
+      ]);
       if (Array.isArray(data)) setHistory(data);
+      if (sched) {
+        setSchedEnabled(Boolean(sched.enabled));
+        if (sched.time) setSchedTime(sched.time);
+      }
     } catch (e) {
       console.warn('Failed to load speed history:', e);
+    }
+  };
+
+  const handleSaveSchedule = async () => {
+    try {
+      await advancedApi.setSpeedtestSchedule({ enabled: schedEnabled, time: schedTime });
+      showToast(`Jadwal Speedtest harian ${schedEnabled ? `aktif (${schedTime} WIB)` : 'dinonaktifkan'}!`, 'success');
+    } catch (e) {
+      showToast(`Gagal simpan jadwal: ${e.message}`, 'rose');
     }
   };
 
@@ -119,6 +138,35 @@ export function SpeedtestModal() {
       </div>
 
       <SpeedSparkline history={history} />
+
+      {/* Daily Scheduled Speedtest */}
+      <div className="p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={schedEnabled}
+            onChange={(e) => setSchedEnabled(e.target.checked)}
+            className="w-4 h-4 accent-amber-500 rounded"
+          />
+          <Clock className="w-3.5 h-3.5 text-amber-400" />
+          <span className="font-bold text-slate-200">Uji Otomatis Harian</span>
+        </label>
+        <div className="flex items-center gap-2">
+          <input
+            type="time"
+            value={schedTime}
+            onChange={(e) => setSchedTime(e.target.value)}
+            className="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-1 text-xs font-mono text-white"
+          />
+          <button
+            type="button"
+            onClick={handleSaveSchedule}
+            className="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 font-bold flex items-center gap-1"
+          >
+            <Save className="w-3 h-3" /> Simpan
+          </button>
+        </div>
+      </div>
 
       {/* Speedtest History List */}
       <div className="space-y-2">

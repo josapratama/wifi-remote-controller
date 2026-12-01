@@ -37,10 +37,10 @@ const IncidentQuarantineModal = lazy(() => import('./components/modals/IncidentQ
 const AllToolsModal = lazy(() => import('./components/modals/AllToolsModal').then((m) => ({ default: m.AllToolsModal })));
 const StepUpModal = lazy(() => import('./components/modals/StepUpModal').then((m) => ({ default: m.StepUpModal })));
 
-function ActiveModalRenderer({ activeModal }) {
+function ActiveModalRenderer({ activeModal, onCloseModal }) {
   if (!activeModal) return null;
   return (
-    <ErrorBoundary>
+    <ErrorBoundary compact onReset={onCloseModal}>
       <Suspense fallback={null}>
         {activeModal === 'starlink' && <StarlinkModal />}
         {activeModal === 'voucher' && <GuestVoucherModal />}
@@ -70,7 +70,7 @@ function ActiveModalRenderer({ activeModal }) {
 }
 
 export function App() {
-  const { isAuthenticated, isCheckingAuth, isWsConnected, activeModal, refreshData } = useApp();
+  const { isAuthenticated, isCheckingAuth, isWsConnected, activeModal, setActiveModal, refreshData } = useApp();
 
   // 1. Loading screen while verifying SSO session
   if (isCheckingAuth) {
@@ -152,7 +152,7 @@ export function App() {
         </footer>
 
         {/* Code-Split Lazy Modals */}
-        <ActiveModalRenderer activeModal={activeModal} />
+        <ActiveModalRenderer activeModal={activeModal} onCloseModal={() => setActiveModal(null)} />
 
         {/* Global Confirmation Dialog & Toast System */}
         <ConfirmDialog />

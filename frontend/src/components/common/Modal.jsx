@@ -1,15 +1,54 @@
 // frontend/src/components/common/Modal.jsx
-import React, { useEffect } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 
 export function Modal({ isOpen, onClose, title, subtitle, icon, children, maxWidth = 'max-w-xl' }) {
+  const containerRef = useRef(null);
+
   useEffect(() => {
     if (!isOpen) return;
+    const prevFocused = document.activeElement;
+    const container = containerRef.current;
+
+    // Move initial focus inside dialog
+    const focusables = container?.querySelectorAll(
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+    );
+    if (focusables && focusables.length > 0) {
+      focusables[0].focus();
+    }
+
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape') onClose();
+      if (e.key === 'Escape') {
+        onClose();
+        return;
+      }
+      if (e.key === 'Tab' && container) {
+        const list = Array.from(
+          container.querySelectorAll(
+            'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+          )
+        );
+        if (list.length === 0) return;
+        const first = list[0];
+        const last = list[list.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
     };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      if (prevFocused && typeof prevFocused.focus === 'function') {
+        prevFocused.focus();
+      }
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen) return null;
@@ -23,6 +62,7 @@ export function Modal({ isOpen, onClose, title, subtitle, icon, children, maxWid
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-md overflow-y-auto animate-in fade-in duration-200"
     >
       <div
+        ref={containerRef}
         className={`relative w-full ${maxWidth} bg-slate-900/95 border border-slate-800 rounded-3xl shadow-2xl p-6 sm:p-7 overflow-hidden my-auto animate-in zoom-in-95 duration-200`}
         onClick={(e) => e.stopPropagation()}
       >

@@ -186,5 +186,18 @@ export const advancedApi = {
   setFailoverConfig: (cfg) => apiClient('/api/isp/failover-config', {
     method: 'POST',
     body: JSON.stringify(cfg)
+  }),
+
+  // Scheduled Speedtest, System Metrics & Admin IP Allowlist
+  getSpeedtestSchedule: () => apiClient('/api/speedtest/schedule'),
+  setSpeedtestSchedule: (cfg) => apiClient('/api/speedtest/schedule', {
+    method: 'POST',
+    body: JSON.stringify(cfg)
+  }),
+  getSystemMetrics: () => apiClient('/api/system/metrics'),
+  getIpAllowlist: () => apiClient('/api/security/ip-allowlist'),
+  setIpAllowlist: (cfg) => apiClient('/api/security/ip-allowlist', {
+    method: 'POST',
+    body: JSON.stringify(cfg)
   })
 };

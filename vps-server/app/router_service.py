@@ -36,13 +36,13 @@ from app.core import (
     telemetry_history, speedtest_history, dns_filter_config,
     vip_state, boost_state, eco_mode_config, local_dns_records,
     guest_vouchers, webhook_config, quarantine_config, failover_config,
-    incident_history,
+    incident_history, speedtest_schedule_config, ip_allowlist_config,
     get_wib_now_str, add_log, clear_logs, client_ip, normalize_mac, require_admin,
     rate_limit_check, rate_limit_register_failure,
     save_metadata, save_schedules, save_telegram, save_telemetry,
     save_speedtest, save_dns_filter, save_eco_mode, save_local_dns,
     save_vouchers, save_webhooks, save_vip_state, save_quarantine,
-    save_failover, save_incidents,
+    save_failover, save_incidents, save_speedtest_schedule, save_ip_allowlist,
     send_weekly_digest, dispatch_external_webhook,
     send_telegram_notification
 )
@@ -1694,6 +1694,82 @@ async def set_failover_config_api(payload: dict, request: Request):
     save_failover()
     add_log("isp", f"Hybrid Auto-Failover {'DIAKTIFKAN' if failover_config['enabled'] else 'DINONAKTIFKAN'} (ambang batas {failover_config['fail_threshold']}x RTO)", "sky", ip=client_ip(request))
     return {"ok": True, "config": failover_config}
+
+
+@router_service_router.get("/api/speedtest/schedule")
+async def get_speedtest_schedule_api():
+    return speedtest_schedule_config
+
+
+@router_service_router.post("/api/speedtest/schedule")
+async def set_speedtest_schedule_api(payload: dict, request: Request):
+    t_str = str(payload.get("time", "03:00")).strip()
+    if not TIME_PATTERN.match(t_str):
+        raise HTTPException(status_code=400, detail="Format jam harus HH:MM")
+    speedtest_schedule_config["enabled"] = bool(payload.get("enabled", False))
+    speedtest_schedule_config["time"] = t_str
+    save_speedtest_schedule()
+    add_log("speedtest", f"Jadwal Speedtest otomatis {'diaktifkan' if speedtest_schedule_config['enabled'] else 'dinonaktifkan'} ({t_str} WIB)", "sky", ip=client_ip(request))
+    return {"ok": True, "config": speedtest_schedule_config}
+
+
+@router_service_router.get("/api/security/ip-allowlist")
+async def get_ip_allowlist_api():
+    return ip_allowlist_config
+
+
+@router_service_router.post("/api/security/ip-allowlist", dependencies=[Depends(require_stepup)])
+async def set_ip_allowlist_api(payload: dict, request: Request):
+    raw = payload.get("allowed_ips", [])
+    if not isinstance(raw, list):
+        raise HTTPException(status_code=400, detail="allowed_ips harus berupa daftar")
+    clean_ips = [str(x).strip() for x in raw[:50] if str(x).strip()]
+    ip_allowlist_config["enabled"] = bool(payload.get("enabled", False))
+    ip_allowlist_config["allowed_ips"] = clean_ips
+    save_ip_allowlist()
+    add_log("security", f"Allowlist IP Admin {'diaktifkan' if ip_allowlist_config['enabled'] else 'dinonaktifkan'} ({len(clean_ips)} entri)", "amber", ip=client_ip(request))
+    return {"ok": True, "config": ip_allowlist_config}
+
+
+@router_service_router.get("/api/incidents/export-csv")
+async def export_incidents_csv():
+    lines = ["ID,Tipe,Severity,Judul,Detail,Mulai,Selesai,Durasi_Detik,Status"]
+    for inc in incident_history:
+        row = [
+            str(inc.get("id", "")),
+            str(inc.get("type", "")),
+            str(inc.get("severity", "")),
+            str(inc.get("title", "")).replace('"', "'"),
+            str(inc.get("detail", "")).replace('"', "'"),
+            str(inc.get("started_at", "")),
+            str(inc.get("resolved_at") or "-"),
+            str(inc.get("duration_sec", "")),
+            str(inc.get("status", ""))
+        ]
+        lines.append(",".join(f'"{c}"' for c in row))
+    csv_data = "\n".join(lines)
+    resp = Response(content=csv_data, media_type="text/csv")
+    resp.headers["Content-Disposition"] = "attachment; filename=riwayat-insiden-uptime.csv"
+    return resp
+
+
+@router_service_router.get("/api/incidents/export-html", response_class=HTMLResponse)
+async def export_incidents_html():
+    rows_html = "".join(
+        f"<tr><td>{html.escape(str(i.get('started_at', '-')))}</td>"
+        f"<td>{html.escape(str(i.get('resolved_at') or 'Berlangsung'))}</td>"
+        f"<td><b>{html.escape(str(i.get('title', '-')))}</b></td>"
+        f"<td>{html.escape(str(i.get('detail', '-')))}</td>"
+        f"<td>{html.escape(str(i.get('status', '-')).upper())}</td></tr>"
+        for i in incident_history
+    ) or "<tr><td colspan='5'>Tidak ada insiden tercatat.</td></tr>"
+    return HTMLResponse(f"""<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>Laporan Insiden Uptime Wi-Fi</title>
+<style>body{{font-family:system-ui,sans-serif;padding:24px;color:#0f172a}}table{{width:100%;border-collapse:collapse;margin-top:16px}}th,td{{border:1px solid #cbd5e1;padding:8px 10px;font-size:12px;text-align:left}}th{{background:#f1f5f9}}</style>
+</head><body><h2>Laporan Riwayat Insiden & Uptime Jaringan</h2><p>Dicetak: {html.escape(get_wib_now_str())}</p>
+<table><thead><tr><th>Mulai</th><th>Selesai</th><th>Insiden</th><th>Detail</th><th>Status</th></tr></thead><tbody>{rows_html}</tbody></table>
+<script>window.print && window.print();</script></body></html>""")
+
 
 
 

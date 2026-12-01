@@ -43,8 +43,7 @@ export function AuthGate() {
     try {
       showToast('Memverifikasi kredensial admin...', 'info');
       const res = await authApi.directLogin(identifier.trim(), password, totpCode.trim());
-      if (res && res.token) {
-        localStorage.setItem('sso_token', res.token);
+      if (res && (res.authenticated || res.token || res.user)) {
         if (res.user) {
           localStorage.setItem('sso_user', JSON.stringify(res.user));
           setCurrentUser(res.user);

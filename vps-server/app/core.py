@@ -17,6 +17,7 @@ Provides:
 import asyncio
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 import re
@@ -59,6 +60,8 @@ vip_state_file = os.path.join(DATA_DIR, "vip_state.json")
 quarantine_file = os.path.join(DATA_DIR, "quarantine_config.json")
 failover_file = os.path.join(DATA_DIR, "failover_config.json")
 incidents_file = os.path.join(DATA_DIR, "incidents.json")
+speedtest_schedule_file = os.path.join(DATA_DIR, "speedtest_schedule.json")
+ip_allowlist_file = os.path.join(DATA_DIR, "ip_allowlist.json")
 
 # ==============================================================================
 # Secret Management (no credential is stored in source code)
@@ -175,9 +178,19 @@ failover_config: Dict[str, Any] = {
     "fail_threshold": 3,
     "auto_failback": True,
     "consecutive_failures": 0,
-    "failed_over_to_starlink": False
+    "failed_over_to_starlink": False,
+    "failed_over_at": 0.0
 }
 incident_history: List[Dict[str, Any]] = []
+speedtest_schedule_config: Dict[str, Any] = {
+    "enabled": False,
+    "time": "03:00",
+    "last_run_date": ""
+}
+ip_allowlist_config: Dict[str, Any] = {
+    "enabled": False,
+    "allowed_ips": ["192.168.100.0/24", "127.0.0.1"]
+}
 weekly_digest_sent_date: str = ""
 last_telemetry_time = 0
 last_speedtest_time = 0
@@ -275,6 +288,8 @@ def load_data():
     _replace_dict(quarantine_config, _read_json(quarantine_file, quarantine_config))
     _replace_dict(failover_config, _read_json(failover_file, failover_config))
     _replace_list(incident_history, _read_json(incidents_file, []))
+    _replace_dict(speedtest_schedule_config, _read_json(speedtest_schedule_file, speedtest_schedule_config))
+    _replace_dict(ip_allowlist_config, _read_json(ip_allowlist_file, ip_allowlist_config))
 
     sessions_loaded = _read_json(sessions_file, {})
     now = time.time()
@@ -340,6 +355,14 @@ def save_failover():
 
 def save_incidents():
     _write_json(incidents_file, incident_history[:100])
+
+
+def save_speedtest_schedule():
+    _write_json(speedtest_schedule_file, speedtest_schedule_config)
+
+
+def save_ip_allowlist():
+    _write_json(ip_allowlist_file, ip_allowlist_config)
 
 
 def record_incident(inc_type: str, severity: str, title: str, detail: str) -> Dict[str, Any]:
@@ -544,8 +567,40 @@ def stepup_required_enabled() -> bool:
     return os.getenv("STEPUP_REQUIRED", "false").lower() == "true"
 
 
+def _is_ip_allowed(addr: str) -> bool:
+    if not ip_allowlist_config.get("enabled"):
+        return True
+    allowed = ip_allowlist_config.get("allowed_ips") or []
+    if not allowed:
+        return True
+    try:
+        ip_obj = ipaddress.ip_address(addr.split("%")[0])
+    except ValueError:
+        return False
+    for entry in allowed:
+        entry_s = str(entry).strip()
+        if not entry_s:
+            continue
+        try:
+            if "/" in entry_s:
+                if ip_obj in ipaddress.ip_network(entry_s, strict=False):
+                    return True
+            elif ip_obj == ipaddress.ip_address(entry_s):
+                return True
+        except ValueError:
+            continue
+    return False
+
+
 async def require_stepup(request: Request, session: Dict[str, Any] = Depends(require_admin)) -> Dict[str, Any]:
-    """Extra re-authentication (password + TOTP) for risky actions. Opt-in via STEPUP_REQUIRED=true."""
+    """Extra re-authentication (password + TOTP) and optional IP allowlist for risky actions."""
+    addr = client_ip(request)
+    if not _is_ip_allowed(addr):
+        add_log("security", f"Aksi kritis DITOLAK oleh IP Allowlist dari alamat: {addr}", "rose", ip=addr)
+        raise HTTPException(
+            status_code=403,
+            detail=f"Akses ditolak: IP Anda ({addr}) tidak ada dalam daftar Allowlist IP Admin.",
+        )
     if not stepup_required_enabled():
         return session
     if session.get("stepup_until", 0) > time.time():
@@ -774,6 +829,7 @@ async def run_background_scheduler(agent_manager):
                         and failover_config["consecutive_failures"] >= threshold
                     ):
                         failover_config["failed_over_to_starlink"] = True
+                        failover_config["failed_over_at"] = now_ts
                         save_failover()
                         add_log("isp", f"AUTO-FAILOVER: IndiHome RTO {threshold}x berturut-turut! Mengalihkan ke Starlink Satelit LEO.", "amber")
                         record_incident("failover", "warning", "Auto-Failover ke Starlink Aktif", f"IndiHome terdeteksi RTO {threshold}x; dialihkan otomatis ke Starlink.")
@@ -788,11 +844,30 @@ async def run_background_scheduler(agent_manager):
                     if failover_config.get("consecutive_failures", 0) > 0:
                         failover_config["consecutive_failures"] = 0
                         resolve_incident("internet_down")
-                        if failover_config.get("failed_over_to_starlink") and failover_config.get("auto_failback", True):
-                            failover_config["failed_over_to_starlink"] = False
-                            save_failover()
-                            resolve_incident("failover")
-                            add_log("isp", "AUTO-FAILBACK: Koneksi pulih, mode Hybrid kembali normal.", "emerald")
+                    if (
+                        failover_config.get("failed_over_to_starlink")
+                        and failover_config.get("auto_failback", True)
+                        and (now_ts - float(failover_config.get("failed_over_at", 0.0))) >= 300
+                    ):
+                        failover_config["failed_over_to_starlink"] = False
+                        failover_config["failed_over_at"] = 0.0
+                        save_failover()
+                        resolve_incident("failover")
+                        await _send_agent_command(agent_manager, "set_isp_mode", {"mode": "hybrid"})
+                        agent_manager.latest_status["isp_mode"] = "hybrid"
+                        add_log("isp", "AUTO-FAILBACK: Koneksi utama diuji kembali — mode Hybrid diaktifkan.", "emerald")
+
+            # --- 4d. Daily Scheduled Speedtest ---
+            if (
+                speedtest_schedule_config.get("enabled")
+                and agent_manager.active_agent
+                and curr_hm == speedtest_schedule_config.get("time", "03:00")
+                and speedtest_schedule_config.get("last_run_date") != wib_date_str
+            ):
+                speedtest_schedule_config["last_run_date"] = wib_date_str
+                save_speedtest_schedule()
+                add_log("speedtest", f"Menjalankan uji kecepatan terjadwal otomatis ({curr_hm} WIB)", "sky")
+                asyncio.create_task(_send_agent_command(agent_manager, "run_speedtest", {}))
 
             # --- 5. Telemetry sample (every 15 minutes, only when real data exists) ---
             if agent_manager.active_agent and (now_ts - last_telemetry_time > 900):
@@ -1205,6 +1280,7 @@ async def stepup_api(payload: dict, request: Request, session: Dict[str, Any] = 
         raise HTTPException(status_code=502, detail="Gagal menghubungi AuthHub Identity Provider")
 
     session["stepup_until"] = time.time() + STEPUP_TTL_SECONDS
+    save_sessions()
     add_log("auth", "Verifikasi ulang (step-up) berhasil", "emerald", ip=ip)
     return {"ok": True, "valid_for_sec": STEPUP_TTL_SECONDS}
 
@@ -1240,12 +1316,15 @@ async def sso_url_api():
 async def list_sessions_api(request: Request, _admin: dict = Depends(require_admin)):
     """List active administrator sessions (for 'logout other devices')."""
     _purge_expired_sessions()
-    current = request.cookies.get(SESSION_COOKIE)
+    auth_header = request.headers.get("authorization") or ""
+    bearer_token = auth_header.split(" ", 1)[1].strip() if auth_header.lower().startswith("bearer ") else None
+    current = request.cookies.get(SESSION_COOKIE) or request.headers.get("x-session-token") or bearer_token
+    current_keys = {current, _hash_sid(current)} if current else set()
     return {
         "sessions": [
             {
                 "id": sid[:8],
-                "current": sid == current,
+                "current": sid in current_keys,
                 "ip": data.get("ip"),
                 "user_agent": data.get("user_agent"),
                 "created_at": data.get("created_at"),

@@ -479,13 +479,27 @@ async def get_system_audit_summary():
 
 @app.get("/api/system/metrics", dependencies=system_router_dependencies)
 async def get_system_metrics():
-    """Process execution metrics, garbage collection state, and memory consumption."""
+    """Process execution metrics, garbage collection state, CPU temp, and memory consumption."""
     mem_info = get_process_memory_info()
+    cpu_temp_c = None
+    try:
+        with open("/sys/class/thermal/thermal_zone0/temp", "r", encoding="utf-8") as tf:
+            cpu_temp_c = round(int(tf.read().strip()) / 1000.0, 1)
+    except Exception:
+        pass
+    load_avg = None
+    try:
+        if hasattr(os, "getloadavg"):
+            load_avg = [round(x, 2) for x in os.getloadavg()]
+    except Exception:
+        pass
     return {
         "timestamp": get_wib_now_str(),
         "uptime_seconds": get_uptime_seconds(),
         "uptime_formatted": get_formatted_uptime(),
         "memory": mem_info,
+        "cpu_temp_c": cpu_temp_c,
+        "load_avg": load_avg,
         "active_background_tasks": len(asyncio.all_tasks()),
         "connected_browsers": len(manager.browser_clients),
         "active_sessions_count": len(active_sessions),
