@@ -9,7 +9,7 @@ import { formatMac, getSignalStrength, formatDuration } from '../../utils/format
 import { routerApi } from '../../api/routerApi';
 
 export function DeviceCard({ device }) {
-  const { routerData, toggleBlockDevice, setSelectedDevice, setActiveModal, showToast, refreshData } = useApp();
+  const { routerData, deviceSpeedHistory, toggleBlockDevice, setSelectedDevice, setActiveModal, showToast, refreshData } = useApp();
   const [isSteering, setIsSteering] = useState(false);
   const [isWaking, setIsWaking] = useState(false);
 
@@ -17,6 +17,9 @@ export function DeviceCard({ device }) {
   const name = device.custom_name || device.name || device.hostname || 'Perangkat Tanpa Nama';
   const ip = device.ip || '-';
   const mac = formatMac(device.mac);
+  const speedSamples = deviceSpeedHistory?.[String(device.mac || '').toUpperCase()] || [];
+  const currentKbps = Number(device.speed_kbps || 0);
+  const speedLabel = currentKbps >= 1024 ? `${(currentKbps / 1024).toFixed(1)} Mbps` : `${Math.round(currentKbps)} Kbps`;
   const band = device.band || (device.freq ? `${device.freq}GHz` : '2.4GHz');
   const signal = getSignalStrength(device.rssi);
   const isVip = Boolean(device.is_vip);
@@ -145,6 +148,29 @@ export function DeviceCard({ device }) {
             <span className={`font-bold ${signal.color}`}>{signal.label}</span>
           </div>
         </div>
+
+        {/* Live Bandwidth Sparkline */}
+        {!isBlocked && speedSamples.length >= 2 && (
+          <div className="flex items-center justify-between gap-2 pt-2">
+            <span className="text-[9px] font-mono text-slate-500">
+              LIVE: <b className="text-sky-400">{speedLabel}</b>
+            </span>
+            <svg viewBox="0 0 80 18" className="w-20 h-4 overflow-visible">
+              <polyline
+                fill="none"
+                stroke="#38bdf8"
+                strokeWidth="1.6"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                points={(() => {
+                  const maxV = Math.max(100, ...speedSamples);
+                  const step = 80 / Math.max(1, speedSamples.length - 1);
+                  return speedSamples.map((v, i) => `${(i * step).toFixed(1)},${(16 - (v / maxV) * 14).toFixed(1)}`).join(' ');
+                })()}
+              />
+            </svg>
+          </div>
+        )}
       </div>
 
       {/* Action Buttons */}

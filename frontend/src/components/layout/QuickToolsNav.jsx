@@ -17,6 +17,7 @@ export function QuickToolsNav() {
     { id: 'tracker', label: 'Pantau Aplikasi', icon: <Activity className="w-3.5 h-3.5 text-indigo-400" /> },
     { id: 'channelScanner', label: 'Analisis Kanal', icon: <Radio className="w-3.5 h-3.5 text-sky-400" /> },
     { id: 'threats', label: 'Ancaman', icon: <ShieldAlert className="w-3.5 h-3.5 text-rose-400" /> },
+    { id: 'incidents', label: 'Karantina & Failover', icon: <ShieldCheck className="w-3.5 h-3.5 text-amber-400" /> },
     { id: 'fup', label: 'Kuota FUP', icon: <Database className="w-3.5 h-3.5 text-amber-400" /> },
     { id: 'schedules', label: 'Jam Tidur', icon: <Clock className="w-3.5 h-3.5 text-indigo-400" /> },
     { id: 'eco', label: 'Eco & LED', icon: <Leaf className="w-3.5 h-3.5 text-emerald-400" /> },

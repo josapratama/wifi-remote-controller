@@ -15,6 +15,7 @@ Provides:
 """
 
 import asyncio
+import hashlib
 import hmac
 import json
 import os
@@ -54,6 +55,10 @@ local_dns_file = os.path.join(DATA_DIR, "local_dns.json")
 vouchers_file = os.path.join(DATA_DIR, "guest_vouchers.json")
 webhooks_file = os.path.join(DATA_DIR, "webhooks_config.json")
 sessions_file = os.path.join(DATA_DIR, "sessions.json")
+vip_state_file = os.path.join(DATA_DIR, "vip_state.json")
+quarantine_file = os.path.join(DATA_DIR, "quarantine_config.json")
+failover_file = os.path.join(DATA_DIR, "failover_config.json")
+incidents_file = os.path.join(DATA_DIR, "incidents.json")
 
 # ==============================================================================
 # Secret Management (no credential is stored in source code)
@@ -160,6 +165,19 @@ webhook_config: Dict[str, Any] = {
     "discord_webhook_url": "",
     "enabled": False
 }
+quarantine_config: Dict[str, Any] = {
+    "enabled": False,
+    "known_macs": [],
+    "quarantined": []
+}
+failover_config: Dict[str, Any] = {
+    "enabled": False,
+    "fail_threshold": 3,
+    "auto_failback": True,
+    "consecutive_failures": 0,
+    "failed_over_to_starlink": False
+}
+incident_history: List[Dict[str, Any]] = []
 weekly_digest_sent_date: str = ""
 last_telemetry_time = 0
 last_speedtest_time = 0
@@ -249,30 +267,19 @@ def load_data():
     _replace_list(guest_vouchers, _read_json(vouchers_file, []))
     _replace_dict(webhook_config, _read_json(webhooks_file, webhook_config))
 
+    vip_loaded = _read_json(vip_state_file, {})
+    if isinstance(vip_loaded, dict):
+        vip_state["active"] = bool(vip_loaded.get("active", False))
+        vip_state["macs"] = set(vip_loaded.get("macs", []))
+
+    _replace_dict(quarantine_config, _read_json(quarantine_file, quarantine_config))
+    _replace_dict(failover_config, _read_json(failover_file, failover_config))
+    _replace_list(incident_history, _read_json(incidents_file, []))
+
     sessions_loaded = _read_json(sessions_file, {})
     now = time.time()
     valid_sessions = {sid: data for sid, data in sessions_loaded.items() if isinstance(data, dict) and data.get("expires_at", 0) > now}
     _replace_dict(active_sessions, valid_sessions)
-
-    if not speedtest_history:
-        speedtest_history.append({
-            "download_mbps": 25.5,
-            "upload_mbps": 35.6,
-            "ping_ms": 24.5,
-            "isp": "PT Telkom Indonesia",
-            "time": get_wib_now_str(),
-        })
-
-    if not telemetry_history:
-        now_dt = get_wib_datetime()
-        for i in range(12, 0, -1):
-            t_str = (now_dt - timedelta(minutes=i * 15)).strftime("%H:%M")
-            telemetry_history.append({
-                "time": t_str,
-                "rx_power": -22.92,
-                "tx_power": 2.12,
-                "ping_ms": 15.0 + (i % 4),
-            })
 
 
 def save_metadata():
@@ -319,8 +326,66 @@ def save_webhooks():
     _write_json(webhooks_file, webhook_config)
 
 
+def save_vip_state():
+    _write_json(vip_state_file, {"active": vip_state.get("active", False), "macs": sorted(list(vip_state.get("macs", set())))})
+
+
+def save_quarantine():
+    _write_json(quarantine_file, quarantine_config)
+
+
+def save_failover():
+    _write_json(failover_file, failover_config)
+
+
+def save_incidents():
+    _write_json(incidents_file, incident_history[:100])
+
+
+def record_incident(inc_type: str, severity: str, title: str, detail: str) -> Dict[str, Any]:
+    entry = {
+        "id": str(uuid.uuid4())[:8],
+        "type": inc_type,
+        "severity": severity,
+        "title": title,
+        "detail": detail,
+        "started_at": get_wib_now_str(),
+        "started_ts": time.time(),
+        "resolved_at": None,
+        "status": "active"
+    }
+    incident_history.insert(0, entry)
+    del incident_history[100:]
+    save_incidents()
+    return entry
+
+
+def resolve_incident(inc_type: str) -> None:
+    changed = False
+    for inc in incident_history:
+        if inc.get("type") == inc_type and inc.get("status") == "active":
+            inc["status"] = "resolved"
+            inc["resolved_at"] = get_wib_now_str()
+            inc["duration_sec"] = max(0, int(time.time() - float(inc.get("started_ts", time.time()))))
+            changed = True
+    if changed:
+        save_incidents()
+
+
+def _hash_sid(sid: str) -> str:
+    return hashlib.sha256(sid.encode("utf-8")).hexdigest()
+
+
 def save_sessions():
-    _write_json(sessions_file, active_sessions)
+    hashed_store = {}
+    for k, v in active_sessions.items():
+        h = k if (len(k) == 64 and all(c in "0123456789abcdef" for c in k)) else _hash_sid(k)
+        hashed_store[h] = v
+    _write_json(sessions_file, hashed_store)
+    try:
+        os.chmod(sessions_file, 0o600)
+    except OSError:
+        pass
 
 
 # Initial load on import
@@ -421,11 +486,12 @@ def create_session(user: dict, request: Request) -> str:
 def get_session(sid: Optional[str]) -> Optional[Dict[str, Any]]:
     if not sid:
         return None
-    session = active_sessions.get(sid)
+    key = sid if sid in active_sessions else _hash_sid(sid)
+    session = active_sessions.get(key)
     if not session:
         return None
     if session.get("expires_at", 0) <= time.time():
-        active_sessions.pop(sid, None)
+        active_sessions.pop(key, None)
         save_sessions()
         return None
     return session
@@ -634,37 +700,114 @@ async def run_background_scheduler(agent_manager):
             if len(schedule_warned_macs) > 50:
                 schedule_warned_macs.clear()
 
-            # --- 4. Proactive GPON Optical Watchdog ---
+            # --- 4. Proactive GPON Optical Watchdog & Incident Tracking ---
             optic = agent_manager.latest_status.get("optical_info", {})
-            rx_pwr_str = optic.get("rx_power", "-22.92 dBm")
+            rx_pwr_str = optic.get("rx_power", "")
             try:
-                rx_val = float(re.findall(r"[-+]?\d*\.?\d+", str(rx_pwr_str))[0])
-                # Optical warning: if RX power drops below -26.5 dBm (poor fiber signal)
-                if rx_val < -26.5 and not optical_alert_sent:
-                    optical_alert_sent = True
-                    add_log("security", f"ALARM REDAMAN FIBER: Sinyal GPON memburuk ({rx_val} dBm)! Potensi kabel tertekuk/kotor.", "rose")
-                    await _send_agent_command(agent_manager, "optical_alarm", {
-                        "rx_power": rx_val,
-                        "message": f"⚠️ ALARM FIBER OPTIK: Redaman kabel GPON terdeteksi kritis ({rx_val} dBm). Segera periksa kabel patchcord rumah!"
-                    })
-                elif rx_val >= -25.5 and optical_alert_sent:
-                    optical_alert_sent = False
-                    add_log("system", f"Redaman kabel fiber kembali normal ({rx_val} dBm).", "emerald")
+                nums = re.findall(r"[-+]?\d*\.?\d+", str(rx_pwr_str))
+                if nums:
+                    rx_val = float(nums[0])
+                    if rx_val < -26.5 and not optical_alert_sent:
+                        optical_alert_sent = True
+                        add_log("security", f"ALARM REDAMAN FIBER: Sinyal GPON memburuk ({rx_val} dBm)! Potensi kabel tertekuk/kotor.", "rose")
+                        record_incident("optical", "critical", "Redaman Fiber Optik Kritis", f"RX Power turun ke {rx_val} dBm (ambang batas -26.5 dBm)")
+                        await _send_agent_command(agent_manager, "optical_alarm", {
+                            "rx_power": rx_val,
+                            "message": f"⚠️ ALARM FIBER OPTIK: Redaman kabel GPON terdeteksi kritis ({rx_val} dBm). Segera periksa kabel patchcord rumah!"
+                        })
+                    elif rx_val >= -25.5 and optical_alert_sent:
+                        optical_alert_sent = False
+                        resolve_incident("optical")
+                        add_log("system", f"Redaman kabel fiber kembali normal ({rx_val} dBm).", "emerald")
             except Exception:
                 pass
 
-            # --- 5. Telemetry sample (every 15 minutes) ---
-            if now_ts - last_telemetry_time > 900:
-                last_telemetry_time = now_ts
-                net = agent_manager.latest_status.get("network_health", {})
-                telemetry_history.append({
-                    "time": wib_time.strftime("%H:%M"),
-                    "rx_power": optic.get("rx_val", -22.92),
-                    "tx_power": optic.get("tx_val", 2.12),
-                    "ping_ms": net.get("ping_ms", 18.0),
-                })
-                del telemetry_history[:-96]
-                save_telemetry()
+            # --- 4b. Smart Auto-Quarantine Unknown Devices ---
+            if quarantine_config.get("enabled") and agent_manager.active_agent:
+                known = set(m.upper() for m in quarantine_config.get("known_macs", []))
+                quarantined_list = quarantine_config.get("quarantined", [])
+                quarantined_macs = {q.get("mac", "").upper() for q in quarantined_list}
+                q_changed = False
+                for d in agent_manager.latest_status.get("devices", []):
+                    d_mac = str(d.get("mac", "")).upper()
+                    if not d_mac or d.get("is_self") or d.get("is_blocked"):
+                        continue
+                    if d_mac in known or d_mac in device_metadata or d_mac in quarantined_macs:
+                        continue
+                    # Unknown new device -> Auto-quarantine!
+                    d_name = d.get("hostname") or d.get("vendor") or "Perangkat Asing"
+                    quarantined_list.insert(0, {
+                        "mac": d_mac,
+                        "name": d_name,
+                        "ip": d.get("ip", "-"),
+                        "detected_at": get_wib_now_str()
+                    })
+                    del quarantined_list[50:]
+                    quarantined_macs.add(d_mac)
+                    q_changed = True
+                    add_log("security", f"AUTO-KARANTINA: Perangkat baru tak dikenal '{d_name}' ({d_mac}) diblokir sementara.", "amber")
+                    record_incident("quarantine", "warning", f"Perangkat Baru Dikarantina: {d_name}", f"MAC {d_mac} ({d.get('ip', '-')}) diblokir otomatis menunggu persetujuan Admin.")
+                    await _send_agent_command(agent_manager, "block_device", {"mac": d_mac})
+                    asyncio.create_task(send_telegram_notification(
+                        f"🛡️ <b>AUTO-KARANTINA PERANGKAT BARU</b>\n\n"
+                        f"📱 <b>Perangkat:</b> {d_name}\n"
+                        f"🔢 <b>MAC:</b> <code>{d_mac}</code>\n"
+                        f"🌐 <b>IP:</b> {d.get('ip', '-')}\n\n"
+                        f"Perangkat diblokir sementara. Setujui melalui dashboard jika ini perangkat Anda."
+                    ))
+                if q_changed:
+                    save_quarantine()
+
+            # --- 4c. Uptime Incident Monitor & Hybrid Auto-Failover (IndiHome -> Starlink) ---
+            net = agent_manager.latest_status.get("network_health", {})
+            if agent_manager.active_agent and "internet_online" in net:
+                is_inet_up = bool(net.get("internet_online", True))
+                if not is_inet_up:
+                    failover_config["consecutive_failures"] = int(failover_config.get("consecutive_failures", 0)) + 1
+                    if failover_config["consecutive_failures"] == 1:
+                        record_incident("internet_down", "critical", "Koneksi Internet Utama Terputus (RTO)", "Ping ke DNS Cloudflare/Google gagal.")
+                    threshold = max(1, int(failover_config.get("fail_threshold", 3)))
+                    if (
+                        failover_config.get("enabled")
+                        and agent_manager.latest_status.get("isp_mode") == "hybrid"
+                        and not failover_config.get("failed_over_to_starlink")
+                        and failover_config["consecutive_failures"] >= threshold
+                    ):
+                        failover_config["failed_over_to_starlink"] = True
+                        save_failover()
+                        add_log("isp", f"AUTO-FAILOVER: IndiHome RTO {threshold}x berturut-turut! Mengalihkan ke Starlink Satelit LEO.", "amber")
+                        record_incident("failover", "warning", "Auto-Failover ke Starlink Aktif", f"IndiHome terdeteksi RTO {threshold}x; dialihkan otomatis ke Starlink.")
+                        await _send_agent_command(agent_manager, "set_isp_mode", {"mode": "starlink"})
+                        agent_manager.latest_status["isp_mode"] = "starlink"
+                        asyncio.create_task(send_telegram_notification(
+                            f"🛰️ <b>HYBRID AUTO-FAILOVER AKTIF!</b>\n\n"
+                            f"IndiHome Fiber mengalami gangguan RTO {threshold}x berturut-turut.\n"
+                            f"Koneksi internet rumah dialihkan otomatis ke <b>SpaceX Starlink LEO</b>."
+                        ))
+                else:
+                    if failover_config.get("consecutive_failures", 0) > 0:
+                        failover_config["consecutive_failures"] = 0
+                        resolve_incident("internet_down")
+                        if failover_config.get("failed_over_to_starlink") and failover_config.get("auto_failback", True):
+                            failover_config["failed_over_to_starlink"] = False
+                            save_failover()
+                            resolve_incident("failover")
+                            add_log("isp", "AUTO-FAILBACK: Koneksi pulih, mode Hybrid kembali normal.", "emerald")
+
+            # --- 5. Telemetry sample (every 15 minutes, only when real data exists) ---
+            if agent_manager.active_agent and (now_ts - last_telemetry_time > 900):
+                rx_nums = re.findall(r"[-+]?\d*\.?\d+", str(optic.get("rx_power", "")))
+                tx_nums = re.findall(r"[-+]?\d*\.?\d+", str(optic.get("tx_power", "")))
+                if rx_nums or net.get("ping_ms"):
+                    last_telemetry_time = now_ts
+                    telemetry_history.append({
+                        "time": wib_time.strftime("%H:%M"),
+                        "rx_power": float(rx_nums[0]) if rx_nums else optic.get("rx_val"),
+                        "tx_power": float(tx_nums[0]) if tx_nums else optic.get("tx_val"),
+                        "ping_ms": net.get("ping_ms", 0.0),
+                    })
+                    del telemetry_history[:-96]
+                    save_telemetry()
 
             # --- 6. Scheduled Wi-Fi Eco & Night Mode ---
             if eco_mode_config.get("enabled"):
@@ -744,9 +887,9 @@ async def send_weekly_digest(agent_manager) -> dict:
     """Compiles and sends weekly digest to Telegram Bot and Webhook."""
     total_devs = len(agent_manager.latest_status.get("devices", []))
     optic = agent_manager.latest_status.get("optical_info", {})
-    rx_pwr = optic.get("rx_power", "-22.92 dBm")
+    rx_pwr = optic.get("rx_power") or "- dBm"
     net = agent_manager.latest_status.get("network_health", {})
-    ping = net.get("ping_ms", 18.0)
+    ping = net.get("ping_ms") if net.get("ping_ms") is not None else "-"
     wib_str = get_wib_now_str()
 
     msg = (
@@ -1074,7 +1217,9 @@ async def sso_logout_api(request: Request, response: Response):
         or request.query_params.get("sso_token")
         or request.headers.get("x-session-token")
     )
-    session = active_sessions.pop(sid, None) if sid else None
+    session = None
+    if sid:
+        session = active_sessions.pop(sid, None) or active_sessions.pop(_hash_sid(sid), None)
     if session:
         save_sessions()
         add_log("auth", f"Admin SSO logout: {session['user'].get('email')}", "slate", ip=client_ip(request))
@@ -1113,8 +1258,9 @@ async def list_sessions_api(request: Request, _admin: dict = Depends(require_adm
 
 @auth_router.post("/api/auth/sessions/revoke-others")
 async def revoke_other_sessions_api(request: Request, _admin: dict = Depends(require_admin)):
-    current = request.cookies.get(SESSION_COOKIE)
-    revoked = [sid for sid in list(active_sessions) if sid != current]
+    current = request.cookies.get(SESSION_COOKIE) or request.headers.get("x-session-token")
+    current_keys = {current, _hash_sid(current)} if current else set()
+    revoked = [sid for sid in list(active_sessions) if sid not in current_keys]
     for sid in revoked:
         active_sessions.pop(sid, None)
     if revoked:

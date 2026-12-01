@@ -12,29 +12,8 @@ export function AuthGate() {
   const [password, setPassword] = useState('');
   const [totpCode, setTotpCode] = useState('');
   const [voucherCode, setVoucherCode] = useState('');
-  const [publicDevices, setPublicDevices] = useState([]);
-  const [selectedMac, setSelectedMac] = useState('');
   const [manualMac, setManualMac] = useState('');
-  const [isLoadingDevices, setIsLoadingDevices] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
-
-  const loadPublicDevices = async () => {
-    setIsLoadingDevices(true);
-    try {
-      const list = await voucherApi.getPublicDevices();
-      if (Array.isArray(list)) setPublicDevices(list);
-    } catch (e) {
-      console.warn('Public devices fetch failed:', e);
-    } finally {
-      setIsLoadingDevices(false);
-    }
-  };
-
-  useEffect(() => {
-    if (tab === 'voucher') {
-      loadPublicDevices();
-    }
-  }, [tab]);
 
   // 1-Click SSO Redirect
   const handleSsoRedirect = async () => {
@@ -81,25 +60,21 @@ export function AuthGate() {
     }
   };
 
-  // Guest Voucher Redemption
+  // Guest Voucher Redemption (auto-detects IP on backend, or uses optional MAC)
   const handleRedeemVoucher = async (e) => {
     e.preventDefault();
-    const targetMac = (selectedMac === '__manual__' ? manualMac : selectedMac).trim();
     if (!voucherCode.trim()) {
       showToast('Masukkan kode voucher tamu!', 'amber');
-      return;
-    }
-    if (!targetMac) {
-      showToast('Pilih perangkat Anda atau masukkan MAC address terlebih dahulu!', 'amber');
       return;
     }
 
     setIsLoading(true);
     try {
       showToast('Memvalidasi kode voucher...', 'info');
-      const res = await voucherApi.redeemVoucher(voucherCode.trim().toUpperCase(), targetMac);
+      const res = await voucherApi.redeemVoucher(voucherCode.trim().toUpperCase(), manualMac.trim());
       showToast(res.message || 'Voucher berhasil aktif! Akses internet dibuka.', 'success');
       setVoucherCode('');
+      setManualMac('');
     } catch (err) {
       showToast(err.message || 'Kode voucher tidak valid atau kadaluarsa.', 'rose');
     } finally {
@@ -243,51 +218,8 @@ export function AuthGate() {
             <form onSubmit={handleRedeemVoucher} className="space-y-3.5 animate-in fade-in duration-200">
               <div className="p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-xs text-slate-300 leading-relaxed">
                 <span className="font-bold text-amber-400 block mb-1">Aktivasi Akses Tamu</span>
-                Pilih perangkat Anda yang terhubung ke Wi-Fi lalu masukkan kode voucher untuk membuka akses internet.
+                Masukkan kode voucher Anda. Perangkat akan dideteksi otomatis lewat jaringan rumah, atau isi MAC Address secara manual.
               </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1">
-                    <Smartphone className="w-3 h-3 text-amber-400" /> Pilih Perangkat Anda
-                  </label>
-                  <button
-                    type="button"
-                    onClick={loadPublicDevices}
-                    className="text-[10px] text-amber-400 hover:text-amber-300 flex items-center gap-1"
-                  >
-                    <RefreshCw className={`w-2.5 h-2.5 ${isLoadingDevices ? 'animate-spin' : ''}`} /> Muat Ulang
-                  </button>
-                </div>
-                <select
-                  value={selectedMac}
-                  onChange={(e) => setSelectedMac(e.target.value)}
-                  className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-amber-500"
-                >
-                  <option value="">-- Pilih Perangkat --</option>
-                  {publicDevices.map((d) => (
-                    <option key={d.mac} value={d.mac}>
-                      {d.name} ({d.ip || d.mac}) {d.is_blocked ? '• Terblokir' : ''}
-                    </option>
-                  ))}
-                  <option value="__manual__">Ketik MAC Address Manual...</option>
-                </select>
-              </div>
-
-              {selectedMac === '__manual__' && (
-                <div>
-                  <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
-                    MAC Address Perangkat
-                  </label>
-                  <input
-                    type="text"
-                    value={manualMac}
-                    onChange={(e) => setManualMac(e.target.value.toUpperCase())}
-                    placeholder="AA:BB:CC:DD:EE:FF"
-                    className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white focus:outline-none focus:border-amber-500 uppercase"
-                  />
-                </div>
-              )}
 
               <div>
                 <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
@@ -297,8 +229,21 @@ export function AuthGate() {
                   type="text"
                   value={voucherCode}
                   onChange={(e) => setVoucherCode(e.target.value.toUpperCase())}
-                  placeholder="VC-XXXXXX"
+                  placeholder="VC-XXXXXXXX"
                   className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-3 text-sm font-mono font-bold text-amber-300 uppercase focus:outline-none focus:border-amber-500 text-center tracking-widest"
+                />
+              </div>
+
+              <div>
+                <label className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block mb-1">
+                  MAC Address Perangkat (Opsional jika terhubung Wi-Fi lokal)
+                </label>
+                <input
+                  type="text"
+                  value={manualMac}
+                  onChange={(e) => setManualMac(e.target.value.toUpperCase())}
+                  placeholder="AA:BB:CC:DD:EE:FF"
+                  className="w-full bg-slate-950/80 border border-slate-800 rounded-xl px-3.5 py-2.5 text-xs font-mono text-white focus:outline-none focus:border-amber-500 uppercase"
                 />
               </div>
 

@@ -9,14 +9,18 @@ export function NetworkStatsGrid() {
   const gpon = routerData?.optical_info || {};
   const rxPower = gpon.rx_power || '-- dBm';
   const txPower = gpon.tx_power || '-- dBm';
-  const healthLabel = gpon.health_status ? gpon.health_status.split(' ')[0] : 'Optimal';
+  const healthLabel = gpon.health_status ? gpon.health_status.split(' ')[0] : 'Menunggu';
   const pingVal = routerData?.network_health?.ping_ms ?? routerData?.speedtest?.ping_ms;
-  const ping = pingVal !== undefined && pingVal !== null ? `${pingVal} ms` : '-- ms';
-  const isOnline = routerData?.network_health?.internet_online ?? true;
+  const ping = pingVal !== undefined && pingVal !== null && Number(pingVal) > 0 ? `${pingVal} ms` : '-- ms';
+  const hasNetHealth = routerData?.network_health && routerData.network_health.internet_online !== undefined;
+  const isOnline = hasNetHealth ? Boolean(routerData.network_health.internet_online) : false;
+  const autoHealActive = Boolean(routerData?.network_health?.auto_heal);
   const speed = routerData?.speedtest || { download_mbps: 0, upload_mbps: 0 };
   const starlink = routerData?.starlink || {};
   const isStarlinkOnline = Boolean(starlink.online || starlink.connected);
-  const obstruction = starlink.obstruction_percent !== undefined ? `${starlink.obstruction_percent}%` : '0.0% (Clear)';
+  const obstruction = starlink.obstruction_percent !== undefined && starlink.obstruction_percent !== null
+    ? `${starlink.obstruction_percent}%`
+    : '--';
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
@@ -61,11 +65,13 @@ export function NetworkStatsGrid() {
             </div>
           </div>
           <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border ${
-            isOnline
+            !hasNetHealth
+              ? 'bg-slate-800 text-slate-400 border-slate-700'
+              : isOnline
               ? 'bg-sky-500/10 text-sky-400 border-sky-500/25'
               : 'bg-rose-500/10 text-rose-400 border-rose-500/25'
           }`}>
-            {isOnline ? 'Online' : 'RTO'}
+            {!hasNetHealth ? 'Menunggu' : isOnline ? 'Online' : 'RTO'}
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2 pt-2 border-t border-slate-800/60 font-mono text-[11px]">
@@ -75,7 +81,9 @@ export function NetworkStatsGrid() {
           </div>
           <div>
             <span className="text-[9px] text-slate-500 block">AUTO-HEAL</span>
-            <span className="font-bold text-emerald-400">Aktif (3m)</span>
+            <span className={`font-bold ${autoHealActive ? 'text-emerald-400' : 'text-slate-500'}`}>
+              {hasNetHealth ? (autoHealActive ? 'Aktif' : 'Nonaktif') : '--'}
+            </span>
           </div>
         </div>
       </div>

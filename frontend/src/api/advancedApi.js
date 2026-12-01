@@ -165,5 +165,26 @@ export const advancedApi = {
   restoreBackupFull: (backupPayload) => apiClient('/api/system/restore-full', {
     method: 'POST',
     body: JSON.stringify(backupPayload)
+  }),
+
+  // Smart Auto-Quarantine, Hybrid Auto-Failover & Uptime Incidents
+  getQuarantine: () => apiClient('/api/security/quarantine'),
+  setQuarantine: (enabled) => apiClient('/api/security/quarantine', {
+    method: 'POST',
+    body: JSON.stringify({ enabled: Boolean(enabled) })
+  }),
+  approveQuarantine: (mac) => apiClient('/api/security/quarantine/approve', {
+    method: 'POST',
+    body: JSON.stringify({ mac })
+  }),
+  getIncidents: () => apiClient('/api/incidents'),
+  clearIncidents: () => apiClient('/api/incidents/clear', {
+    method: 'POST',
+    body: JSON.stringify({})
+  }),
+  getFailoverConfig: () => apiClient('/api/isp/failover-config'),
+  setFailoverConfig: (cfg) => apiClient('/api/isp/failover-config', {
+    method: 'POST',
+    body: JSON.stringify(cfg)
   })
 };

@@ -239,8 +239,8 @@ async def get_network_topology():
             "label": "Kabel Fiber GPON",
             "type": "fiber",
             "icon": "fa-solid fa-wave-square",
-            "rx_power": optic.get("rx_power", "-22.92 dBm"),
-            "health": optic.get("health_status", "Optimal"),
+            "rx_power": optic.get("rx_power") or "- dBm",
+            "health": optic.get("health_status", "Menunggu Data"),
             "color": "#10b981"
         },
         {
@@ -249,12 +249,11 @@ async def get_network_topology():
             "ip": "192.168.100.1",
             "type": "gateway",
             "icon": "fa-solid fa-server",
-            "color": "#6366f1",
-            "cpu": "Normal (18%)"
+            "color": "#6366f1"
         },
         {
             "id": "agent",
-            "label": "Raspberry Pi 5 Agent",
+            "label": "Raspberry Pi Home Agent",
             "ip": "192.168.100.184",
             "type": "agent",
             "icon": "fa-brands fa-raspberry-pi",
@@ -384,7 +383,7 @@ async def copilot_chat_api(payload: dict):
 
     # 2. Optical Fiber / GPON Signal Health
     elif any(k in msg_lower for k in ["optik", "fiber", "redaman", "gpon", "kabel optik", "dbm", "sinyal indihome"]):
-        rx = optic.get("rx_power", "-22.92 dBm")
+        rx = optic.get("rx_power") or "- dBm"
         tx = optic.get("tx_power", "2.14 dBm")
         temp = optic.get("temperature", "49 °C")
         volt = optic.get("voltage", "3.3 V")

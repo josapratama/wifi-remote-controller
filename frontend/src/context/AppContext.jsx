@@ -37,6 +37,22 @@ export function AppProvider({ children }) {
   const [activeModal, setActiveModal] = useState(null);
   const [selectedDevice, setSelectedDevice] = useState(null);
   const [pendingStepUp, setPendingStepUp] = useState(null);
+  const [deviceSpeedHistory, setDeviceSpeedHistory] = useState({});
+
+  const recordSpeedSamples = useCallback((devicesList) => {
+    if (!Array.isArray(devicesList) || devicesList.length === 0) return;
+    setDeviceSpeedHistory((prev) => {
+      const next = { ...prev };
+      for (const d of devicesList) {
+        const mac = String(d.mac || '').toUpperCase();
+        if (!mac) continue;
+        const val = Number(d.speed_kbps || 0);
+        const arr = next[mac] ? [...next[mac], val] : [val];
+        next[mac] = arr.slice(-12);
+      }
+      return next;
+    });
+  }, []);
 
   // Global Confirm Dialog
   const [confirmState, setConfirmState] = useState(null);
@@ -70,16 +86,19 @@ export function AppProvider({ children }) {
         ...msg.data,
         agent_online: msg.data.agent_online !== undefined ? msg.data.agent_online : prev.agent_online
       }));
+      if (Array.isArray(msg.data.devices)) {
+        recordSpeedSamples(msg.data.devices);
+      }
     } else if (msg.type === 'notification' && msg.text) {
       showToast(msg.text, msg.level || 'info');
     }
-  }, [showToast]);
+  }, [showToast, recordSpeedSamples]);
 
   const { isConnected: isWsConnected } = useWebSocket(handleWsMessage, null, isAuthenticated);
 
   // Fetch /api/status from backend
-  const refreshData = useCallback(async () => {
-    setIsLoading(true);
+  const refreshData = useCallback(async (silent = false) => {
+    if (!silent) setIsLoading(true);
     try {
       const data = await routerApi.getStatus();
       if (data && data.ok !== false) {
@@ -88,6 +107,9 @@ export function AppProvider({ children }) {
           ...data,
           agent_online: data.agent_online !== undefined ? data.agent_online : true
         }));
+        if (Array.isArray(data.devices)) {
+          recordSpeedSamples(data.devices);
+        }
       }
     } catch (err) {
       if (err.status === 401) {
@@ -96,9 +118,18 @@ export function AppProvider({ children }) {
         console.warn('Status fetch error:', err.message);
       }
     } finally {
-      setIsLoading(false);
+      if (!silent) setIsLoading(false);
     }
-  }, []);
+  }, [recordSpeedSamples]);
+
+  // Automatic HTTP polling fallback when WebSocket is disconnected
+  useEffect(() => {
+    if (!isAuthenticated || isWsConnected) return undefined;
+    const timer = setInterval(() => {
+      refreshData(true);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, [isAuthenticated, isWsConnected, refreshData]);
 
   // Initial check & global auth/step-up listeners
   useEffect(() => {
@@ -290,6 +321,7 @@ export function AppProvider({ children }) {
 
   const value = {
     routerData,
+    deviceSpeedHistory,
     isLoading,
     isWsConnected,
     toasts,

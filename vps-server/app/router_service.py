@@ -24,6 +24,7 @@ import uuid
 from typing import Dict, Any, List, Optional
 import html
 import re
+import secrets
 
 from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect, HTTPException, Query, Response, Request
 from fastapi.responses import HTMLResponse
@@ -34,11 +35,15 @@ from app.core import (
     device_metadata, schedules, telegram_config, activity_logs,
     telemetry_history, speedtest_history, dns_filter_config,
     vip_state, boost_state, eco_mode_config, local_dns_records,
-    guest_vouchers, webhook_config,
+    guest_vouchers, webhook_config, quarantine_config, failover_config,
+    incident_history,
     get_wib_now_str, add_log, clear_logs, client_ip, normalize_mac, require_admin,
+    rate_limit_check, rate_limit_register_failure,
     save_metadata, save_schedules, save_telegram, save_telemetry,
     save_speedtest, save_dns_filter, save_eco_mode, save_local_dns,
-    save_vouchers, save_webhooks, send_weekly_digest, dispatch_external_webhook,
+    save_vouchers, save_webhooks, save_vip_state, save_quarantine,
+    save_failover, save_incidents,
+    send_weekly_digest, dispatch_external_webhook,
     send_telegram_notification
 )
 
@@ -299,6 +304,8 @@ async def run_speedtest_api(payload: dict):
     try:
         res = await manager.send_command_to_agent("run_speedtest", {})
     except HTTPException as e:
+        if e.status_code == 503:
+            raise e
         if speedtest_history:
             return speedtest_history[0]
         raise e
@@ -401,7 +408,7 @@ async def generate_optic_report_html():
     if not rows:
         rows = f"""<tr>
             <td>{now_str}</td>
-            <td><b>{optic.get('rx_power', '-22.92 dBm')}</b></td>
+            <td><b>{optic.get('rx_power') or '- dBm'}</b></td>
             <td>{optic.get('tx_power', '2.12 dBm')}</td>
             <td>{health.get('ping_ms', 15.0)} ms</td>
             <td><span class="badge">Optimal</span></td>
@@ -443,7 +450,7 @@ async def generate_optic_report_html():
     <div class="grid">
         <div class="box">
             <div class="box-title">RX Power (Penerimaan)</div>
-            <div class="box-value" style="color: #10b981;">{optic.get('rx_power', '-22.92 dBm')}</div>
+            <div class="box-value" style="color: #10b981;">{optic.get('rx_power') or '- dBm'}</div>
         </div>
         <div class="box">
             <div class="box-title">TX Power (Pengiriman)</div>
@@ -640,6 +647,7 @@ async def toggle_vip_isolation(payload: dict):
                 pass
         vip_isolated_macs.clear()
 
+    save_vip_state()
     await manager.broadcast_to_browsers()
     return {"vip_isolation": vip_state["active"], "message": "Prioritas VIP " + ("diaktifkan" if enable else "dinonaktifkan")}
 
@@ -1210,9 +1218,9 @@ async def get_vouchers():
     return guest_vouchers
 
 
-@public_router.get("/api/public/connected-devices")
+@router_service_router.get("/api/public/connected-devices")
 async def get_public_connected_devices():
-    """Daftar aman perangkat aktif untuk memudahkan pemilihan perangkat saat penukaran voucher tamu."""
+    """Daftar perangkat aktif (dilindungi sesi admin agar MAC/IP rumah tidak bocor ke publik)."""
     devs = manager.latest_status.get("devices", [])
     safe_list = []
     for d in devs:
@@ -1235,7 +1243,7 @@ async def create_vouchers(payload: dict, request: Request):
     count = min(10, max(1, int(payload.get("count", 1))))
     created = []
     for _ in range(count):
-        code = f"VC-{random.randint(100000, 999999)}"
+        code = f"VC-{secrets.token_hex(4).upper()}"
         entry = {
             "code": code,
             "duration_minutes": duration_minutes,
@@ -1256,9 +1264,12 @@ async def create_vouchers(payload: dict, request: Request):
 @public_router.post("/api/vouchers/redeem")
 @public_router.post("/api/public/vouchers/redeem")
 async def redeem_voucher(payload: dict, request: Request):
+    req_ip = client_ip(request)
+    rate_limit_check(req_ip)
+
     code = str(payload.get("code", "")).strip().upper()
     raw_mac = str(payload.get("mac", "")).strip()
-    target_ip = str(payload.get("ip", "")).strip()
+    target_ip = str(payload.get("ip", "")).strip() or req_ip
 
     mac = ""
     if raw_mac:
@@ -1270,7 +1281,7 @@ async def redeem_voucher(payload: dict, request: Request):
                 break
 
     if not mac:
-        raise HTTPException(status_code=400, detail="Perangkat (MAC atau IP) wajib ditentukan untuk aktivasi voucher.")
+        raise HTTPException(status_code=400, detail="Perangkat tidak terdeteksi otomatis. Masukkan MAC Address perangkat Anda.")
 
     match = None
     for v in guest_vouchers:
@@ -1279,8 +1290,10 @@ async def redeem_voucher(payload: dict, request: Request):
             break
 
     if not match:
+        rate_limit_register_failure(req_ip)
         raise HTTPException(status_code=404, detail="Kode voucher tidak valid atau telah kadaluarsa.")
     if match.get("redeemed_by"):
+        rate_limit_register_failure(req_ip)
         raise HTTPException(status_code=400, detail=f"Voucher ini sudah digunakan oleh {match.get('redeemed_by')}.")
 
     now_ts = time.time()
@@ -1609,6 +1622,79 @@ async def starlink_reboot_api(request: Request):
     res = await manager.send_command_to_agent("starlink_reboot", {})
     add_log("starlink", "Admin melakukan restart/reboot pada terminal satelit Starlink", "sky", ip=client_ip(request))
     return res
+
+
+# ==============================================================================
+# 13. Smart Auto-Quarantine, Hybrid Auto-Failover & Uptime Incident History
+# ==============================================================================
+
+@router_service_router.get("/api/security/quarantine")
+async def get_quarantine_config_api():
+    return quarantine_config
+
+
+@router_service_router.post("/api/security/quarantine")
+async def set_quarantine_config_api(payload: dict, request: Request):
+    enable = bool(payload.get("enabled", False))
+    quarantine_config["enabled"] = enable
+    if enable:
+        # Auto-trust currently connected non-blocked devices on activation so existing devices aren't locked out
+        known = set(m.upper() for m in quarantine_config.get("known_macs", []))
+        for d in manager.latest_status.get("devices", []):
+            mac = str(d.get("mac", "")).upper()
+            if mac and not d.get("is_blocked"):
+                known.add(mac)
+        quarantine_config["known_macs"] = sorted(list(known))
+    save_quarantine()
+    add_log("security", f"Smart Auto-Quarantine perangkat baru {'DIAKTIFKAN' if enable else 'DINONAKTIFKAN'}", "emerald" if enable else "slate", ip=client_ip(request))
+    await manager.broadcast_to_browsers()
+    return {"ok": True, "config": quarantine_config}
+
+
+@router_service_router.post("/api/security/quarantine/approve")
+async def approve_quarantined_device_api(payload: dict, request: Request):
+    mac = normalize_mac(payload.get("mac", ""))
+    known = set(m.upper() for m in quarantine_config.get("known_macs", []))
+    known.add(mac)
+    quarantine_config["known_macs"] = sorted(list(known))
+    quarantine_config["quarantined"] = [q for q in quarantine_config.get("quarantined", []) if q.get("mac", "").upper() != mac]
+    save_quarantine()
+    try:
+        await manager.send_command_to_agent("unblock_device", {"mac": mac})
+    except Exception:
+        pass
+    add_log("security", f"Perangkat {mac} disetujui dari karantina dan dibuka blokirnya", "emerald", ip=client_ip(request))
+    await manager.broadcast_to_browsers()
+    return {"ok": True, "message": f"Perangkat {mac} disetujui & akses dibuka!"}
+
+
+@router_service_router.get("/api/incidents")
+async def get_incidents_api():
+    return incident_history
+
+
+@router_service_router.post("/api/incidents/clear")
+async def clear_incidents_api(request: Request):
+    incident_history.clear()
+    save_incidents()
+    add_log("system", "Riwayat insiden uptime dibersihkan oleh Admin", "slate", ip=client_ip(request))
+    return {"ok": True, "message": "Riwayat insiden dibersihkan."}
+
+
+@router_service_router.get("/api/isp/failover-config")
+async def get_failover_config_api():
+    return failover_config
+
+
+@router_service_router.post("/api/isp/failover-config")
+async def set_failover_config_api(payload: dict, request: Request):
+    failover_config["enabled"] = bool(payload.get("enabled", False))
+    failover_config["fail_threshold"] = max(1, min(20, int(payload.get("fail_threshold", 3))))
+    failover_config["auto_failback"] = bool(payload.get("auto_failback", True))
+    save_failover()
+    add_log("isp", f"Hybrid Auto-Failover {'DIAKTIFKAN' if failover_config['enabled'] else 'DINONAKTIFKAN'} (ambang batas {failover_config['fail_threshold']}x RTO)", "sky", ip=client_ip(request))
+    return {"ok": True, "config": failover_config}
+
 
 
 

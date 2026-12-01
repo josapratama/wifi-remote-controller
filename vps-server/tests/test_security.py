@@ -29,6 +29,7 @@ PUBLIC_PATHS = {
     ("GET", "/api/auth/sso/me"), ("GET", "/api/auth/sso/url"),
     ("POST", "/api/auth/sso/logout"), ("POST", "/api/auth/sso/callback"),
     ("POST", "/api/auth/sso/direct-login"),
+    ("POST", "/api/vouchers/redeem"), ("POST", "/api/public/vouchers/redeem"),
 }
 
 

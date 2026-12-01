@@ -56,6 +56,7 @@ export function AllToolsModal() {
         { id: 'dnsFilter', label: 'AdBlock & Local DNS', desc: 'Blokir iklan, judi & domain .home', icon: <ShieldCheck className="w-5 h-5 text-emerald-400" /> },
         { id: 'voucher', label: 'Voucher Tamu', desc: 'Tiket durasi akses internet tamu', icon: <Ticket className="w-5 h-5 text-amber-400" /> },
         { id: 'threats', label: 'Deteksi Ancaman', desc: 'Pindai Rogue AP & Evil Twin', icon: <ShieldAlert className="w-5 h-5 text-rose-400" /> },
+        { id: 'incidents', label: 'Karantina & Failover', desc: 'Auto-karantina, failover & insiden', icon: <ShieldCheck className="w-5 h-5 text-amber-400" /> },
         { id: 'tracker', label: 'Pantau Aplikasi', desc: 'Inspeksi traffic, DNS & Auto-Route', icon: <Activity className="w-5 h-5 text-sky-400" /> }
       ]
     },

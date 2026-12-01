@@ -18,10 +18,9 @@ export function useWebSocket(onMessage, onStatusChange, enabled = true) {
       return;
     }
 
-    const { ssoToken } = getAuthTokens();
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const query = ssoToken ? `?token=${encodeURIComponent(ssoToken)}` : '';
-    const wsUrl = `${protocol}//${window.location.host}/ws/client${query}`;
+    // Rely on HttpOnly session cookie (avoids leaking session tokens in URL/server logs)
+    const wsUrl = `${protocol}//${window.location.host}/ws/client`;
 
     try {
       const ws = new WebSocket(wsUrl);
