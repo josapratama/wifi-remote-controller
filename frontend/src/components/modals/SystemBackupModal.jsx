@@ -4,7 +4,7 @@ import { useApp } from '../../context/AppContext';
 import { Modal } from '../common/Modal';
 import {
   HardDriveDownload, Upload, ShieldCheck, LogOut, Monitor,
-  Cpu, RefreshCw, AlertTriangle, Lock, Save
+  Cpu, RefreshCw, AlertTriangle, Lock, Save, Activity
 } from 'lucide-react';
 import { advancedApi } from '../../api/advancedApi';
 import { authApi } from '../../api/client';
@@ -18,7 +18,26 @@ export function SystemBackupModal() {
   const [loadError, setLoadError] = useState('');
   const [isLoadingData, setIsLoadingData] = useState(false);
   const [isBusy, setIsBusy] = useState(false);
+  const [healthReport, setHealthReport] = useState(null);
+  const [isCheckingHealth, setIsCheckingHealth] = useState(false);
   const fileInputRef = useRef(null);
+
+  const handleRunHealthCheck = async () => {
+    setIsCheckingHealth(true);
+    try {
+      const res = await advancedApi.runSystemHealthCheck();
+      setHealthReport(res);
+      if (res?.ok) {
+        showToast('Diagnostik end-to-end selesai!', 'success');
+      } else {
+        showToast(res?.message || 'Sebagian komponen tidak aktif.', 'amber');
+      }
+    } catch (err) {
+      showToast(`Gagal diagnostik: ${err.message}`, 'rose');
+    } finally {
+      setIsCheckingHealth(false);
+    }
+  };
 
   const loadAll = async () => {
     setIsLoadingData(true);
@@ -186,6 +205,40 @@ export function SystemBackupModal() {
           </div>
         </div>
       )}
+
+      {/* 1b. End-to-End System Health Check */}
+      <div className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3 text-xs">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Activity className="w-4 h-4 text-emerald-400" />
+            <div>
+              <span className="font-bold text-white block">Diagnostik Sistem End-to-End</span>
+              <span className="text-[10px] text-slate-400">Uji koneksi VPS, Pi Agent, Router Huawei, DNS Proxy & Interceptor</span>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleRunHealthCheck}
+            disabled={isCheckingHealth}
+            className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white font-bold flex items-center gap-1.5 shrink-0"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${isCheckingHealth ? 'animate-spin' : ''}`} />
+            {isCheckingHealth ? 'Menguji...' : 'Jalankan Uji'}
+          </button>
+        </div>
+        {healthReport && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {Object.entries(healthReport.checks || {}).map(([key, item]) => (
+              <div key={key} className="p-2.5 rounded-xl bg-slate-900/70 border border-slate-800">
+                <span className="text-[9px] text-slate-400 uppercase block">{key.replace(/_/g, ' ')}</span>
+                <b className={item?.ok || item?.reachable ? 'text-emerald-400' : 'text-amber-400'}>
+                  {item?.detail || (item?.checked ? (item?.reachable ? 'Online' : 'Offline') : item?.mode || '-')}
+                </b>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* 2. Admin IP Allowlist for Critical Actions */}
       <form onSubmit={handleSaveAllowlist} className="p-4 rounded-2xl bg-slate-950/80 border border-slate-800 space-y-3 text-xs">

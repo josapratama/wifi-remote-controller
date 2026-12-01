@@ -44,6 +44,10 @@ async def _run_background_speedtest(agent_manager):
         print(f"Background speedtest error: {e}", flush=True)
 
 
+last_device_rssi: Dict[str, float] = {}
+rssi_anomaly_cooldown: Dict[str, float] = {}
+
+
 async def run_background_scheduler(agent_manager):
     """Periodic worker: guest expiration, bedtime enforcement, grace period warnings, boost expiration, speedtest & optical watchdog."""
     global last_telemetry_time, optical_alert_sent, last_speedtest_time
@@ -233,6 +237,36 @@ async def run_background_scheduler(agent_manager):
                                 ))
                         else:
                             distance_violation_counts[d_mac] = 0
+
+                    # RSSI drop / weak signal anomaly detection (15 min cooldown per MAC)
+                    try:
+                        rssi_num = int(float(d.get("rssi"))) if d.get("rssi") not in (None, "", "-") else None
+                    except (TypeError, ValueError):
+                        rssi_num = None
+                    if rssi_num is not None and -110 <= rssi_num <= -10:
+                        prev_rssi = last_device_rssi.get(d_mac)
+                        if prev_rssi is None:
+                            last_device_rssi[d_mac] = float(rssi_num)
+                        else:
+                            drop_dbm = prev_rssi - rssi_num
+                            last_alert = rssi_anomaly_cooldown.get(d_mac, 0.0)
+                            if (drop_dbm >= 18 or rssi_num <= -83) and (now_ts - last_alert >= 900):
+                                rssi_anomaly_cooldown[d_mac] = now_ts
+                                d_name = meta.get("name") or d.get("hostname") or d_mac
+                                dist_str = f" (~{curr_dist}m)" if curr_dist else ""
+                                add_log(
+                                    "rssi",
+                                    f"ANOMALI SINYAL: {d_name} ({d_mac}) turun ke {rssi_num} dBm{dist_str} (sebelumnya {round(prev_rssi)} dBm).",
+                                    "amber"
+                                )
+                                record_incident(
+                                    "rssi_anomaly",
+                                    "warning",
+                                    f"Anomali Sinyal / Jarak: {d_name}",
+                                    f"RSSI turun ke {rssi_num} dBm{dist_str} dari baseline {round(prev_rssi)} dBm."
+                                )
+                            # Smooth baseline slowly so genuine movement updates baseline over time
+                            last_device_rssi[d_mac] = round(prev_rssi * 0.8 + rssi_num * 0.2, 1)
 
             # --- 4c. Uptime Incident Monitor & Hybrid Auto-Failover (IndiHome -> Starlink) ---
             net = agent_manager.latest_status.get("network_health", {})

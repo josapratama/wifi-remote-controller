@@ -415,6 +415,33 @@ async def run_agent():
                             res = {"success": True, "message": "Alarm redaman optik diumumkan."}
                         elif action == "scan_rogue_aps":
                             res = await execute_rogue_ap_scan()
+                        elif action == "system_health_check":
+                            ping_res = await measure_ping()
+                            router_ok = False
+                            try:
+                                router_ok = bool(await router.check_connection())
+                            except Exception:
+                                router_ok = False
+                            interceptor = getattr(activity_tracker, "interceptor", None)
+                            starlink_info = {"mode": active_isp_mode, "checked": False}
+                            if active_isp_mode in ("starlink", "hybrid"):
+                                try:
+                                    st_res = await starlink.get_status()
+                                    starlink_info = {"mode": active_isp_mode, "checked": True, "reachable": bool(st_res.get("router_reachable"))}
+                                except Exception:
+                                    starlink_info = {"mode": active_isp_mode, "checked": True, "reachable": False}
+                            res = {
+                                "success": True,
+                                "checked_at": time.strftime("%H:%M:%S WIB"),
+                                "checks": {
+                                    "vps_websocket": {"ok": True, "detail": "Terhubung"},
+                                    "router_huawei": {"ok": router_ok, "detail": f"{ROUTER_IP} ({'OK' if router_ok else 'Unreachable'})"},
+                                    "dns_proxy": {"ok": bool(getattr(activity_tracker, "dns_running", False)), "detail": "UDP :53"},
+                                    "transparent_interceptor": {"ok": bool(getattr(interceptor, "running", False)), "detail": "ARP & iptables"},
+                                    "internet_ping": {"ok": ping_res > 0, "detail": f"{ping_res} ms" if ping_res > 0 else "RTO"},
+                                    "starlink": starlink_info,
+                                },
+                            }
                         elif action == "steer_device_5g":
                             mac = payload.get("mac", "")
                             speak_voice("Mengarahkan perangkat ke pita 5 gigahertz.")

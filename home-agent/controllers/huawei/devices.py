@@ -425,7 +425,7 @@ class HuaweiDeviceMixin:
     async def get_lan_port_status(self) -> List[Dict[str, Any]]:
         """Fetch status and negotiation speed of physical Ethernet LAN ports (LAN1-LAN4)."""
         ports = [
-            {"port": i, "status": "Down", "speed": "-", "duplex": "None", "name": f"LAN {i}"}
+            {"port": i, "status": "Unknown", "speed": "-", "duplex": "None", "name": f"LAN {i}"}
             for i in range(1, 5)
         ]
         try:
@@ -434,6 +434,24 @@ class HuaweiDeviceMixin:
             headers = {"Cookie": self.session_cookie, "Referer": f"{self.base_url}/index.asp"}
             # 1. Check ethinfo for physical port statistics
             r = await self.session.get(f"{self.base_url}/html/amp/ethinfo/ethinfo.asp", headers=headers, timeout=4.0)
+            for p in ports:
+                p["status"] = "Down"
+
+            eth_text = getattr(r, "text", "") or ""
+            # Parse Huawei ethinfo JS arrays (e.g. new stEthInfo("...","Up","1000M","Full",...) or LinkState)
+            for idx, match in enumerate(re.finditer(r'new\s+stEthInfo\s*\(([^)]+)\)', eth_text), 1):
+                if idx > 4:
+                    break
+                fields = [f.strip().strip('"\'') for f in match.group(1).split(",")]
+                joined = " ".join(fields).lower()
+                if "up" in joined or "linkup" in joined:
+                    ports[idx - 1]["status"] = "Up"
+                    for f in fields:
+                        if f.upper().endswith("M") and f[:-1].isdigit():
+                            ports[idx - 1]["speed"] = f.upper()
+                        elif f.lower() in ("full", "half"):
+                            ports[idx - 1]["duplex"] = f.capitalize()
+
             # 2. Check connected devices to see which LAN port they are attached to
             active_lan_ports = set()
             for dev in self.last_known_devices:
@@ -445,9 +463,15 @@ class HuaweiDeviceMixin:
             for idx, p in enumerate(ports, 1):
                 if idx in active_lan_ports:
                     p["status"] = "Up"
-                    p["speed"] = "1000M" if idx == 1 else "100M"
-                    p["duplex"] = "Full"
-        except Exception:
-            pass
+                    if p["speed"] == "-":
+                        p["speed"] = "1000M" if idx == 1 else "100M"
+                    if p["duplex"] == "None":
+                        p["duplex"] = "Full"
+        except Exception as e:
+            print(f"Error fetching LAN port status: {e}", flush=True)
+            for p in ports:
+                p["status"] = "Unknown"
+                p["speed"] = "-"
+                p["duplex"] = "None"
         return ports
 

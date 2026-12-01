@@ -352,4 +352,27 @@ async def scan_rogue_access_points(request: Request):
     return res
 
 
+@router_service_router.get("/api/system/health-check")
+@router_service_router.post("/api/system/health-check")
+async def system_health_check_api(request: Request):
+    """Run end-to-end live diagnostic across VPS gateway, Pi Agent, Huawei router, DNS proxy, and interceptor."""
+    if not manager.active_agent:
+        return {
+            "ok": False,
+            "vps_gateway": "online",
+            "agent_connected": False,
+            "checks": {},
+            "message": "Home Agent sedang offline — tidak dapat memeriksa router lokal.",
+        }
+    res = await manager.send_command_to_agent("system_health_check", {})
+    add_log("system", "Diagnostik Sistem End-to-End dijalankan oleh Admin", "sky", ip=client_ip(request))
+    return {
+        "ok": bool(res.get("success", True)),
+        "vps_gateway": "online",
+        "agent_connected": True,
+        "checked_at": res.get("checked_at", get_wib_now_str()),
+        "checks": res.get("checks", {}),
+    }
+
+
 # ==============================================================================

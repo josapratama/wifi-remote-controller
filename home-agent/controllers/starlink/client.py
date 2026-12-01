@@ -53,7 +53,32 @@ class StarlinkController(BaseNetworkController):
         self.cached_status = data
         return data
 
+    async def get_status(self) -> Dict[str, Any]:
+        """Alias for get_status_and_telemetry()."""
+        return await self.get_status_and_telemetry()
+
     async def _fetch_live_dish_data(self) -> Dict[str, Any]:
+        # 1. Optional real Dishy gRPC client (if starlink-grpc-core is installed)
+        try:
+            import starlink_grpc  # type: ignore
+            ctx = starlink_grpc.ChannelContext(target=f"{self.dish_ip}:{self.dish_port}")
+            status_dict, obst_dict, alert_dict = starlink_grpc.status_data(context=ctx)
+            grpc_payload = {
+                "state": status_dict.get("state", "CONNECTED"),
+                "pop_ping_latency_ms": status_dict.get("pop_ping_latency_ms", 0.0),
+                "downlink_throughput_bps": status_dict.get("downlink_throughput_bps", 0.0),
+                "uplink_throughput_bps": status_dict.get("uplink_throughput_bps", 0.0),
+                "snr": status_dict.get("snr", 0.0),
+                "obstruction_stats": {
+                    "fraction_obstructed": (obst_dict.get("fraction_obstructed", 0.0) if obst_dict else 0.0),
+                },
+                "alerts": alert_dict or {},
+            }
+            return parse_starlink_telemetry(grpc_payload, self.dish_ip, self.router_ip)
+        except Exception:
+            pass
+
+        # 2. Fallback to Dishy HTTP JSON endpoint if exposed
         try:
             async with httpx.AsyncClient(timeout=HTTP_PROBE_TIMEOUT_SEC) as client:
                 res = await client.get(

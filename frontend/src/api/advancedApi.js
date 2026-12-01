@@ -200,6 +200,10 @@ export const advancedApi = {
     body: JSON.stringify(cfg)
   }),
   getSystemMetrics: () => apiClient('/api/system/metrics'),
+  runSystemHealthCheck: () => apiClient('/api/system/health-check', {
+    method: 'POST',
+    body: JSON.stringify({})
+  }),
   getIpAllowlist: () => apiClient('/api/security/ip-allowlist'),
   setIpAllowlist: (cfg) => apiClient('/api/security/ip-allowlist', {
     method: 'POST',

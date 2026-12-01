@@ -63,9 +63,18 @@ class AgentHelperTests(unittest.TestCase):
         a.own_bssids.clear()
 
     def test_no_fabricated_bandwidth(self):
-        src = open(os.path.join(os.path.dirname(os.path.dirname(__file__)), "agent.py"), encoding="utf-8").read()
-        self.assertNotIn("random.uniform(920", src)
-        self.assertNotIn("28.4", src)
+        base_dir = os.path.dirname(os.path.dirname(__file__))
+        files_to_check = [os.path.join(base_dir, "agent.py")]
+        mod_dir = os.path.join(base_dir, "agent_modules")
+        if os.path.isdir(mod_dir):
+            for name in os.listdir(mod_dir):
+                if name.endswith(".py"):
+                    files_to_check.append(os.path.join(mod_dir, name))
+        for path in files_to_check:
+            with open(path, encoding="utf-8") as fp:
+                src = fp.read()
+            self.assertNotIn("random.uniform(920", src, path)
+            self.assertNotIn("28.4", src, path)
 
 
 class RouterNoFakeDataTests(unittest.TestCase):
